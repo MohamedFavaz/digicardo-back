@@ -73,10 +73,7 @@ class AgentProfileController extends Controller
 
         $disk = config('filesystems.media_disk', 'public');
         $mediaId = (string) Str::ulid();
-        $extension = strtolower($file->getClientOriginalExtension() ?: 'jpg');
-        if ($extension === 'jpeg') {
-            $extension = 'jpg';
-        }
+        $extension = \App\Services\MediaService::imageExtension($file);
 
         $directory = "avatars/agents/{$user->id}";
         $filename = "{$mediaId}.{$extension}";

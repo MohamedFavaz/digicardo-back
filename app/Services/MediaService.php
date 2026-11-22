@@ -51,6 +51,33 @@ class MediaService
     }
 
     /**
+     * File extension from the image's real content, not its name: ".jfif", ".jpe" or a renamed
+     * file would otherwise be saved under an extension browsers don't recognise (served as plain
+     * text, so the photo shows as broken).
+     */
+    public static function imageExtension(UploadedFile $file): string
+    {
+        $byMime = [
+            'image/jpeg' => 'jpg',
+            'image/pjpeg' => 'jpg',
+            'image/png' => 'png',
+            'image/webp' => 'webp',
+            'image/gif' => 'gif',
+            'image/avif' => 'avif',
+        ];
+        $mime = strtolower((string) $file->getMimeType());
+        if (isset($byMime[$mime])) {
+            return $byMime[$mime];
+        }
+        $ext = strtolower($file->getClientOriginalExtension() ?: 'jpg');
+
+        return match ($ext) {
+            'jpeg', 'jfif', 'jpe', 'jfi', 'pjpeg' => 'jpg',
+            default => $ext,
+        };
+    }
+
+    /**
      * Store and replace user profile avatar safely.
      *
      * @param User $user
@@ -65,8 +92,7 @@ class MediaService
         }
 
         $mediaId = (string) Str::ulid();
-        $extension = strtolower($file->getClientOriginalExtension() ?: 'jpg');
-        if ($extension === 'jpeg') $extension = 'jpg';
+        $extension = self::imageExtension($file);
 
         $storagePath = "profiles/{$profile->id}/avatar/{$mediaId}.{$extension}";
         $dimensions = $this->getImageDimensions($file);
@@ -178,8 +204,7 @@ class MediaService
         }
 
         $mediaId = (string) Str::ulid();
-        $extension = strtolower($file->getClientOriginalExtension() ?: 'jpg');
-        if ($extension === 'jpeg') $extension = 'jpg';
+        $extension = self::imageExtension($file);
 
         $storagePath = "profiles/{$profile->id}/cover/{$mediaId}.{$extension}";
         $dimensions = $this->getImageDimensions($file);
@@ -286,8 +311,7 @@ class MediaService
         }
 
         $mediaId = (string) Str::ulid();
-        $extension = strtolower($file->getClientOriginalExtension() ?: 'jpg');
-        if ($extension === 'jpeg') $extension = 'jpg';
+        $extension = self::imageExtension($file);
 
         $storagePath = "blocks/{$profile->id}/images/{$mediaId}.{$extension}";
         $dimensions = $this->getImageDimensions($file);

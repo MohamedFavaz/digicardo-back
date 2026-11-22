@@ -34,3 +34,10 @@
 <IfModule mod_rewrite.c>
     RewriteRule ^storage/.*\.(php[0-9]?|phtml|phar|pl|py|cgi|sh)$ - [F,L,NC]
 </IfModule>
+
+# Image types some phones/Windows save under unusual extensions (served as images, not text).
+<IfModule mod_mime.c>
+    AddType image/jpeg .jfif .jfi .jpe .pjpeg
+    AddType image/webp .webp
+    AddType image/avif .avif
+</IfModule>
