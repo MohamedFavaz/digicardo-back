@@ -135,17 +135,22 @@ class ProfileService
             throw new NotFoundHttpException('Profile not found for this user.');
         }
 
+        // A new username goes through the change service, which keeps the old address working.
+        $versionBumped = false;
         if (isset($data['username'])) {
-            $data['username'] = UsernameService::normalize($data['username']);
-            if (UsernameService::isReserved($data['username'])) {
-                throw new ConflictException('This username is reserved and cannot be claimed.');
+            if (UsernameService::normalize((string) $data['username']) !== $profile->username) {
+                $profile = app(UsernameChangeService::class)->change($profile, (string) $data['username'], $user);
+                $versionBumped = true; // one save = one version step
             }
+            unset($data['username']);
         }
 
         try {
-            $updated = DB::transaction(function () use ($profile, $data) {
+            $updated = DB::transaction(function () use ($profile, $data, $versionBumped) {
                 $profile->fill($data);
-                $profile->version = ((int) $profile->version) + 1;
+                if (! $versionBumped) {
+                    $profile->version = ((int) $profile->version) + 1;
+                }
                 $profile->save();
 
                 return $profile;

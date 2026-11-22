@@ -114,6 +114,9 @@ Route::prefix('v1')->group(function () {
         Route::post('/profile', [ProfileController::class, 'store'])->name('api.v1.profile.store');
         Route::patch('/profile', [ProfileController::class, 'update'])->name('api.v1.profile.update');
         Route::put('/profile', [ProfileController::class, 'update']);
+        // Card address (username): check and change; the old address keeps forwarding.
+        Route::get('/usernames/check', [\App\Http\Controllers\Api\V1\UsernameController::class, 'check'])->name('api.v1.usernames.check');
+        Route::patch('/profile/username', [\App\Http\Controllers\Api\V1\UsernameController::class, 'updateOwn'])->name('api.v1.profile.username.update');
 
         // Profile Avatar & Cover Media Endpoints
         Route::post('/profile/avatar', [MediaController::class, 'uploadAvatar'])->name('api.v1.profile.avatar.upload');
@@ -257,6 +260,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/users/{id}', [\App\Http\Controllers\Api\V1\Admin\AdminUserController::class, 'show'])->name('api.v1.admin.users.show');
             Route::patch('/users/{id}/status', [\App\Http\Controllers\Api\V1\Admin\AdminUserController::class, 'updateStatus'])->name('api.v1.admin.users.status');
             Route::patch('/users/{id}/role', [\App\Http\Controllers\Api\V1\Admin\AdminUserController::class, 'updateRole'])->name('api.v1.admin.users.role');
+            Route::patch('/users/{id}/username', [\App\Http\Controllers\Api\V1\UsernameController::class, 'updateForUser'])->name('api.v1.admin.users.username');
             Route::delete('/users/{id}', [\App\Http\Controllers\Api\V1\Admin\AdminUserController::class, 'destroy'])->name('api.v1.admin.users.destroy');
             Route::post('/users/{id}/impersonate', [\App\Http\Controllers\Api\V1\Admin\AdminUserController::class, 'impersonate'])->name('api.v1.admin.users.impersonate');
 
@@ -402,6 +406,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/limits', [\App\Http\Controllers\Api\V1\Agent\AgentCardController::class, 'limits'])->name('api.v1.agent.cards.limits');
             Route::get('/{id}', [\App\Http\Controllers\Api\V1\Agent\AgentCardController::class, 'show'])->name('api.v1.agent.cards.show');
             Route::put('/{id}', [\App\Http\Controllers\Api\V1\Agent\AgentCardController::class, 'update'])->name('api.v1.agent.cards.update');
+            Route::patch('/{id}/username', [\App\Http\Controllers\Api\V1\UsernameController::class, 'updateForAgentCard'])->name('api.v1.agent.cards.username');
             Route::delete('/{id}', [\App\Http\Controllers\Api\V1\Agent\AgentCardController::class, 'destroy'])->name('api.v1.agent.cards.destroy');
             Route::post('/{id}/publish', [\App\Http\Controllers\Api\V1\Agent\AgentCardController::class, 'publish'])->name('api.v1.agent.cards.publish');
             Route::post('/{id}/unpublish', [\App\Http\Controllers\Api\V1\Agent\AgentCardController::class, 'unpublish'])->name('api.v1.agent.cards.unpublish');

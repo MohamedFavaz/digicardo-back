@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\V1\PublicProfileResource;
 use App\Services\ProfileService;
+use App\Services\UsernameChangeService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -26,6 +27,17 @@ class PublicProfileController extends Controller
         $profile = $this->profileService->getPublicProfile($username);
 
         if (!$profile) {
+            // An old address of a card whose username changed: tell the website where it moved.
+            $moved = app(UsernameChangeService::class)->redirectFor($username);
+            if ($moved) {
+                return $this->errorResponse(
+                    'USERNAME_MOVED',
+                    'This card has a new address.',
+                    ['username' => $moved],
+                    Response::HTTP_NOT_FOUND
+                );
+            }
+
             return $this->errorResponse(
                 'NOT_FOUND',
                 'Profile not found or is currently private.',
