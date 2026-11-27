@@ -8,6 +8,8 @@ enum UserRole: string
     case Moderator = 'moderator';
     case Agent = 'agent';
     case Admin = 'admin';
+    case Franchise = 'franchise';
+    case FranchiseStaff = 'franchise_staff';
 
     public function isAdmin(): bool
     {
@@ -22,5 +24,17 @@ enum UserRole: string
     public function isAgent(): bool
     {
         return $this === self::Agent;
+    }
+
+    /** A franchise owner (created by the admin). */
+    public function isFranchise(): bool
+    {
+        return $this === self::Franchise;
+    }
+
+    /** A worker added by a franchise owner. */
+    public function isFranchiseStaff(): bool
+    {
+        return $this === self::FranchiseStaff;
     }
 }

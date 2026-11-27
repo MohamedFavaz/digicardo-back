@@ -1,0 +1,115 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Services\AgentService;
+use App\Services\FranchiseService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\Response;
+
+/** Admin: create and manage franchises (card limit, price per card, status). */
+class AdminFranchiseController extends Controller
+{
+    public function __construct(
+        private readonly FranchiseService $franchises,
+        private readonly AgentService $agents,
+    ) {
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        $page = $this->franchises->listFranchises([
+            'search' => $request->query('search'),
+            'status' => $request->query('status'),
+            'per_page' => $request->query('per_page', 15),
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'data' => $page->items(),
+            'meta' => [
+                'current_page' => $page->currentPage(),
+                'last_page' => $page->lastPage(),
+                'per_page' => $page->perPage(),
+                'total' => $page->total(),
+            ],
+        ]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $request->merge(['email' => strtolower(trim((string) $request->input('email')))]);
+        $validated = $request->validate([
+            'name' => 'required|string|min:2|max:100',
+            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->whereNull('deleted_at')],
+            'mobile' => 'nullable|string|min:10|max:20',
+            'password' => 'required|string|min:8',
+            'card_limit' => 'required|integer|min:1|max:100000',
+            'card_price' => 'nullable|numeric|min:0',
+            'agent_commission' => 'nullable|numeric|min:0',
+            'restore_on_delete' => 'nullable|boolean',
+        ]);
+
+        $franchise = $this->franchises->createFranchise($validated);
+
+        return response()->json(['success' => true, 'data' => $franchise, 'message' => 'Franchise created.'], Response::HTTP_CREATED);
+    }
+
+    public function show(string $id): JsonResponse
+    {
+        return response()->json(['success' => true, 'data' => $this->franchises->franchiseDetail($this->franchises->findFranchise($id))]);
+    }
+
+    public function update(Request $request, string $id): JsonResponse
+    {
+        $franchise = $this->franchises->findFranchise($id);
+        if ($request->has('email')) {
+            $request->merge(['email' => strtolower(trim((string) $request->input('email')))]);
+        }
+        $validated = $request->validate([
+            'name' => 'sometimes|string|min:2|max:100',
+            'email' => ['sometimes', 'email', 'max:255', Rule::unique('users', 'email')->ignore($franchise->id)->whereNull('deleted_at')],
+            'mobile' => 'nullable|string|min:10|max:20',
+            'password' => 'nullable|string|min:8',
+            'status' => 'sometimes|string|in:active,suspended',
+            'card_limit' => 'sometimes|integer|min:0|max:100000',
+            'card_price' => 'nullable|numeric|min:0',
+            'agent_commission' => 'nullable|numeric|min:0',
+            'restore_on_delete' => 'nullable|boolean',
+        ]);
+
+        $franchise = $this->agents->updateAgent($franchise, $validated);
+
+        return response()->json(['success' => true, 'data' => $franchise, 'message' => 'Franchise updated.']);
+    }
+
+    public function destroy(string $id): JsonResponse
+    {
+        $this->franchises->deleteFranchise($this->franchises->findFranchise($id));
+
+        return response()->json(['success' => true, 'message' => 'Franchise deleted.']);
+    }
+
+    /** Plans & prices: which plans this franchise may sell, and its default. */
+    public function plans(string $id, \App\Services\FranchisePlanService $plans): JsonResponse
+    {
+        return response()->json(['success' => true, 'data' => $plans->adminView($this->franchises->findFranchise($id))]);
+    }
+
+    /** Body: {plan_ids: [...], default_plan_id}. An empty list = the franchise sees every active plan. */
+    public function updatePlans(Request $request, string $id, \App\Services\FranchisePlanService $plans): JsonResponse
+    {
+        $franchise = $this->franchises->findFranchise($id);
+        $data = $request->validate([
+            'plan_ids' => 'present|array|max:50',
+            'plan_ids.*' => 'string|size:26',
+            'default_plan_id' => 'nullable|string|size:26',
+        ]);
+        $plans->assign($franchise, $data['plan_ids'], $data['default_plan_id'] ?? null);
+
+        return response()->json(['success' => true, 'data' => $plans->adminView($franchise), 'message' => 'Franchise plans saved.']);
+    }
+}

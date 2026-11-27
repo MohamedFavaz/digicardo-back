@@ -21,9 +21,9 @@ class AgentService
      *
      * @param array{search?: string, status?: string, per_page?: int} $filters
      */
-    public function listAgents(array $filters = []): LengthAwarePaginator
+    public function listAgents(array $filters = [], UserRole $role = UserRole::Agent): LengthAwarePaginator
     {
-        $query = User::where('role', UserRole::Agent)
+        $query = User::where('role', $role)
             ->with(['agentQuota', 'commissionConfig', 'agentSite:id,agent_id,slug,domain,domain_status,published,landing_disabled']);
 
         if (!empty($filters['search'])) {
@@ -46,9 +46,9 @@ class AgentService
     /**
      * Create a new agent with quota and commission config.
      */
-    public function createAgent(array $data): User
+    public function createAgent(array $data, UserRole $role = UserRole::Agent): User
     {
-        return DB::transaction(function () use ($data) {
+        return DB::transaction(function () use ($data, $role) {
             // Create user with agent role
             // forceCreate: email_verified_at is not mass-assignable; admin-created agents start verified.
             $agent = User::forceCreate([
@@ -56,7 +56,7 @@ class AgentService
                 'email' => strtolower(trim($data['email'])),
                 'mobile' => !empty($data['mobile']) ? trim($data['mobile']) : null,
                 'password' => Hash::make($data['password']),
-                'role' => UserRole::Agent,
+                'role' => $role,
                 'status' => UserStatus::Active,
                 'email_verified_at' => now(),
             ]);

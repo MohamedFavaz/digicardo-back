@@ -86,6 +86,7 @@ class AgentCardController extends Controller
             'template_id' => 'nullable|string',
             'password' => 'required|string|min:8',
             'notes' => 'nullable|string|max:500',
+            'validity_plan_id' => 'nullable|string|max:26',
         ]);
 
         try {
@@ -240,5 +241,19 @@ class AgentCardController extends Controller
             ],
             'message' => "Successfully signed in as customer {$result['user']->name}.",
         ]);
+    }
+
+    /** The admin's active plans, for the "Plan" choice when making a card. */
+    public function plans(\App\Services\ValidityPlanService $plans): JsonResponse
+    {
+        return response()->json(['success' => true, 'data' => $plans->listActive()->map(fn ($p) => [
+            'id' => $p->id, 'name' => $p->name, 'months' => $p->months, 'price' => (float) $p->price, 'currency_symbol' => $p->currency_symbol,
+        ])->values()]);
+    }
+
+    /** Cards that have expired or expire within a week. */
+    public function expiring(Request $request, \App\Services\CardExpiryService $expiry): JsonResponse
+    {
+        return response()->json(['success' => true, 'data' => $expiry->summary(AgentCard::query()->where('agent_cards.agent_id', $request->user()->id))]);
     }
 }

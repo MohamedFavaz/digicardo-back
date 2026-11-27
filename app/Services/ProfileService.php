@@ -39,7 +39,7 @@ class ProfileService
         // own just because a customer-dashboard page asked for "my profile" (e.g. while switching
         // back from "Customize card").
         $role = $user->role instanceof \App\Enums\UserRole ? $user->role->value : (string) $user->role;
-        if ($role === 'agent') {
+        if (in_array($role, ['agent', 'franchise', 'franchise_staff'], true)) {
             throw new NotFoundHttpException('Partner accounts do not have their own card.');
         }
 
@@ -269,7 +269,9 @@ class ProfileService
                         ->orWhereIn('moderation_status', ['active', 'under_review']);
                 })
                 ->whereHas('user', function ($query) {
-                    $query->where('status', 'active');
+                    $query->where('status', 'active')
+                        // A card whose plan has run out is off until it is renewed.
+                        ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()));
                 })
                 ->with([
                     'blocks' => function ($query) {

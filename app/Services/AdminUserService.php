@@ -67,6 +67,9 @@ class AdminUserService
         }
         if (!empty($filters['role']))
             $query->where('role', $filters['role']);
+        if (($filters['made_by'] ?? null) === 'admin') {
+            $query->where('role', UserRole::User->value)->whereNull('agent_id');
+        }
         if (!empty($filters['status']))
             $query->where('status', $filters['status']);
         if (!empty($filters['expiry'])) {
@@ -365,9 +368,11 @@ class AdminUserService
                 'validity_months' => $validityMonths,
                 'validity_label' => $validityLabel,
                 'plan_price_paid' => $pricePaid,
+                'mobile' => ! empty($data['mobile']) ? trim((string) $data['mobile']) : null,
             ]);
 
-            // Create initial profile
+            // Create initial profile (Classic unless "Create card" picked another approved design)
+            $templateId = ! empty($data['template_id']) && TemplateService::isApprovedId($data['template_id']) ? $data['template_id'] : 'vcard';
             $username = strtolower(trim($data['username']));
             // Same start as a self-registered card: the Classic template's own colours, no
             // placeholder bio, and real (empty) content so nothing legacy is shown.
@@ -376,11 +381,11 @@ class AdminUserService
                 'username' => $username,
                 'display_name' => $data['name'],
                 'bio' => null,
-                'template_id' => 'vcard',
+                'template_id' => $templateId,
                 'is_public' => true,
                 'moderation_status' => 'active',
                 'version' => 1,
-                'theme_tokens' => TemplateService::APPROVED_TEMPLATES['vcard']['default_theme'],
+                'theme_tokens' => TemplateService::APPROVED_TEMPLATES[$templateId]['default_theme'],
                 'content' => CardContentSchema::starter(trim($data['name'])),
             ]);
 
@@ -422,6 +427,8 @@ class AdminUserService
     {
         return User::with('profile:id,user_id,username')
             ->where('status', 'active')
+            // Franchise cards are renewed in the franchise panel, not here.
+            ->where(fn ($q) => $q->whereNull('agent_id')->orWhereHas('createdByAgent', fn ($a) => $a->where('role', '!=', 'franchise')))
             ->whereNotNull('expires_at')
             ->where('expires_at', '<=', now()->addDays($days))
             ->orderBy('expires_at')
@@ -436,6 +443,8 @@ class AdminUserService
     public function getExpiredUsers()
     {
         return User::with('profile:id,user_id,username')
+            // Franchise cards are renewed in the franchise panel, not here.
+            ->where(fn ($q) => $q->whereNull('agent_id')->orWhereHas('createdByAgent', fn ($a) => $a->where('role', '!=', 'franchise')))
             ->whereNotNull('expires_at')
             ->where('expires_at', '<', now())
             ->where('status', '!=', 'suspended')
@@ -451,16 +460,8 @@ class AdminUserService
         $user = User::findOrFail($userId);
         $plan = ValidityPlan::findOrFail($planId);
 
-        $base = $user->expires_at && $user->expires_at->isFuture() ? $user->expires_at : now();
-        $expiresAt = Carbon::parse($base)->addMonths($plan->months);
-
-        $user->update([
-            'expires_at' => $expiresAt,
-            'validity_months' => $plan->months,
-            'validity_label' => $plan->name,
-            'plan_price_paid' => (float) $plan->price,
-            'status' => 'active', // re-activate if suspended due to expiry
-        ]);
+        // Same renewal as the franchise panel: extend, re-activate, turn the card back on.
+        $expiresAt = app(CardExpiryService::class)->renew($user, $plan);
 
         $this->auditService->log($actor, 'user.validity_renewed', 'user', $user->id, [
             'plan' => $plan->name,
@@ -630,7 +631,33 @@ class AdminUserService
             ]);
         }
 
+        // Customers made by an agent or franchise are managed from that agent's / franchise's
+        // panel: impersonate the agent or franchise, then open the card there.
+        $targetRoleEnum = $targetUser->role instanceof UserRole ? $targetUser->role : UserRole::tryFrom((string) $targetUser->role);
+        if ($targetRoleEnum === UserRole::User && $targetUser->agent_id !== null) {
+            throw new \Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException(
+                'This card belongs to an agent or franchise. Impersonate that agent or franchise, then open the card from their panel.'
+            );
+        }
+
+        // Agents and franchise accounts open in their own panel; "Back to admin" returns to the
+        // admin page for that account.
+        $targetRole = $targetUser->role instanceof UserRole ? $targetUser->role->value : (string) $targetUser->role;
+        [$redirectUrl, $returnUrl] = match ($targetRole) {
+            'agent' => ['/agent/dashboard', "/admin/agents/{$targetUser->id}"],
+            'franchise' => ['/franchise/dashboard', "/admin/franchises/{$targetUser->id}"],
+            'franchise_staff' => ['/franchise/dashboard', $targetUser->franchise_id ? "/admin/franchises/{$targetUser->franchise_id}" : '/admin/franchises'],
+            default => ['/dashboard', null],
+        };
+
         $request = request();
+
+        // "Back to admin" returns to the admin page the button was pressed on, when it says so
+        // (an /admin/... path only — never another site).
+        $from = (string) $request->query('return_to', '');
+        if (preg_match('#^/admin(/[A-Za-z0-9_\-/]*)?$#', $from) === 1) {
+            $returnUrl = $from;
+        }
 
         // A request still running on the old session must not bring it back after the switch.
         \App\Http\Middleware\IgnoreRetiredSession::retire($request->hasSession() ? $request->session()->getId() : null);
@@ -644,6 +671,7 @@ class AdminUserService
             $request->session()->put('impersonator_admin_name', $admin->name);
             $request->session()->put('impersonator_admin_email', $admin->email);
             $request->session()->put('impersonated_at', now()->toIso8601String());
+            $request->session()->put('impersonator_return_url', $returnUrl);
             $request->session()->save();
 
             try {
@@ -686,7 +714,7 @@ class AdminUserService
 
         return [
             'user' => $targetUser,
-            'redirect_url' => '/dashboard',
+            'redirect_url' => $redirectUrl,
         ];
     }
 
@@ -748,10 +776,30 @@ class AdminUserService
             } catch (\Throwable $e) {
             }
 
+            // Franchise owners and staff go back to the franchise panel, agents to the agent panel.
+            $agentRole = $agent->role instanceof UserRole ? $agent->role->value : (string) $agent->role;
+
             return [
                 'admin' => $agent,
-                'redirect_url' => '/agent/cards',
+                'redirect_url' => in_array($agentRole, ['franchise', 'franchise_staff'], true) ? '/franchise/cards' : '/agent/cards',
             ];
+        }
+
+        // 1b. A franchise owner viewing one of their staff -> back to the owner.
+        if ($request->hasSession() && $request->session()->has('impersonator_franchise_owner_id')) {
+            $owner = User::find($request->session()->get('impersonator_franchise_owner_id'));
+            $ownerRole = $owner?->role instanceof UserRole ? $owner->role->value : (string) $owner?->role;
+            if (! $owner || $ownerRole !== 'franchise') {
+                throw new \Symfony\Component\HttpKernel\Exception\NotFoundHttpException('No franchise owner account available to restore.');
+            }
+
+            $request->session()->forget(['impersonator_franchise_owner_id', 'impersonator_franchise_owner_name', 'impersonator_role', 'impersonated_at']);
+            \App\Http\Middleware\IgnoreRetiredSession::retire($request->session()->getId());
+            \Illuminate\Support\Facades\Auth::guard('web')->login($owner);
+            $request->session()->regenerate();
+            $request->session()->save();
+
+            return ['admin' => $owner, 'redirect_url' => '/franchise/staff'];
         }
 
         // 2. Administrator impersonation check
@@ -777,6 +825,13 @@ class AdminUserService
                 ];
             }
 
+            if ($userRole === 'franchise' || $userRole === 'franchise_staff') {
+                return [
+                    'admin' => $currentUser,
+                    'redirect_url' => '/franchise/cards',
+                ];
+            }
+
             // Not impersonating anyone: there is no account to restore. (This used to fall back to
             // "the first active administrator", which signed any caller in as an admin.)
             throw new \Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException(
@@ -791,10 +846,12 @@ class AdminUserService
         }
 
         $impersonatedUserId = \Illuminate\Support\Facades\Auth::guard('web')->id();
+        $returnUrl = $request->hasSession() ? $request->session()->get('impersonator_return_url') : null;
 
         // Clear impersonation markers
         if ($request->hasSession()) {
             $request->session()->forget([
+                'impersonator_return_url',
                 'impersonator_admin_id',
                 'impersonator_admin_name',
                 'impersonator_admin_email',
@@ -834,7 +891,8 @@ class AdminUserService
 
         return [
             'admin' => $admin,
-            'redirect_url' => '/admin/my-links',
+            // Only our own admin paths (set at impersonation time) — never an arbitrary URL.
+            'redirect_url' => is_string($returnUrl) && str_starts_with($returnUrl, '/admin/') ? $returnUrl : '/admin/my-links',
         ];
     }
 }

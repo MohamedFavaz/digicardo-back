@@ -37,7 +37,7 @@ class AgentSiteContent
         $phone = (string) ($agent?->mobile ?? '');
 
         return [
-            'brand' => ['name' => $brand, 'tagline' => 'Digital business cards', 'logo_url' => ''],
+            'brand' => ['name' => $brand, 'tagline' => 'Digital business cards', 'logo_url' => '', 'logo_size' => 'medium'],
             'theme' => ['preset' => 'sage', 'accent' => ''],
             'hero' => [
                 'eyebrow' => 'Smart digital cards',
@@ -163,6 +163,8 @@ class AgentSiteContent
                 'name' => $text($brand['name'] ?? $d['brand']['name'], 60) ?: $d['brand']['name'],
                 'tagline' => $text($brand['tagline'] ?? $d['brand']['tagline'], 80),
                 'logo_url' => $image($brand['logo_url'] ?? ''),
+                // Logo size in the page's top bar and footer: a fixed choice, never a free value.
+                'logo_size' => in_array($brand['logo_size'] ?? null, ['small', 'medium', 'large', 'xl'], true) ? $brand['logo_size'] : 'medium',
             ],
             'theme' => ['preset' => $preset, 'accent' => $accent],
             'hero' => [

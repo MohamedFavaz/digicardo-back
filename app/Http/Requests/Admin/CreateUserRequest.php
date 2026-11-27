@@ -18,6 +18,9 @@ class CreateUserRequest extends BaseApiRequest
             'status'           => ['sometimes', 'string', 'in:active,suspended,banned'],
             // Validity plan links user to an expiry schedule
             'validity_plan_id' => ['sometimes', 'nullable', 'string', 'exists:validity_plans,id'],
+            // "Create card": the card's design (an approved template) and the customer's phone.
+            'template_id'      => ['sometimes', 'nullable', 'string', \Illuminate\Validation\Rule::in(array_keys(\App\Services\TemplateService::APPROVED_TEMPLATES))],
+            'mobile'           => ['sometimes', 'nullable', 'string', 'max:20'],
         ];
     }
 }

@@ -66,6 +66,7 @@ class Profile extends Model
             'content' => 'array',
             'theme_tokens_legacy' => 'array',
             'is_public' => 'boolean',
+            'expired_hidden_at' => 'datetime',
             'seo_keywords' => 'array',
             'indexable' => 'boolean',
             'version' => 'integer',

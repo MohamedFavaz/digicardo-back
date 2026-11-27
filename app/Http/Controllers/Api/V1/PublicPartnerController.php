@@ -73,7 +73,7 @@ class PublicPartnerController extends Controller
                 NotificationCategory::Contact,
                 "New enquiry from {$lead->name}",
                 trim(implode(' · ', array_filter([$lead->package, $lead->phone, $lead->email]))) ?: 'Someone asked about a card on your page.',
-                ['lead_id' => $lead->id, 'link_url' => '/agent/leads'],
+                ['lead_id' => $lead->id, 'link_url' => ($site->agent?->role instanceof \App\Enums\UserRole ? $site->agent->role->value : (string) $site->agent?->role) === 'franchise' ? '/franchise/leads' : '/agent/leads'],
                 true,
             );
         } catch (\Throwable) {

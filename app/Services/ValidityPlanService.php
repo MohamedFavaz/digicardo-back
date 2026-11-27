@@ -91,6 +91,8 @@ class ValidityPlanService
     public function deletePlan(string $planId): bool
     {
         $plan = ValidityPlan::findOrFail($planId);
+        \App\Models\FranchisePlan::where('validity_plan_id', $plan->id)->delete();
+
         return (bool) $plan->delete();
     }
 

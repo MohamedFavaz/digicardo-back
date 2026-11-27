@@ -114,7 +114,15 @@ class AgentCardService
             );
         }
 
-        return DB::transaction(function () use ($agent, $data, $quota) {
+        // The card's plan (one of the admin's validity plans): sets when the card expires.
+        $plan = ! empty($data['validity_plan_id'])
+            ? \App\Models\ValidityPlan::where('is_active', true)->find($data['validity_plan_id'])
+            : null;
+        if (! empty($data['validity_plan_id']) && ! $plan) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['validity_plan_id' => ['Pick one of the available plans.']]);
+        }
+
+        return DB::transaction(function () use ($agent, $data, $quota, $plan) {
             // 1. Create customer user account
             $customerUser = User::create([
                 'name' => $data['customer_name'],
@@ -125,6 +133,14 @@ class AgentCardService
                 'status' => UserStatus::Active,
                 'agent_id' => $agent->id,
             ]);
+            if ($plan) {
+                $customerUser->forceFill([
+                    'expires_at' => now()->addMonths($plan->months),
+                    'validity_months' => $plan->months,
+                    'validity_label' => $plan->name,
+                    'plan_price_paid' => (float) $plan->price,
+                ])->save();
+            }
 
             // 2. Resolve template and default theme
             $templateId = $data['template_id'] ?? 'botanical';
@@ -231,8 +247,22 @@ class AgentCardService
                 $quota->decrement('cards_used');
             }
 
-            // Soft-delete the card
+            // Soft-delete the card, and with it (application-managed cascade, AGENTS.md rule 6) the
+            // customer's public card and login — otherwise the card stayed live after "Delete".
+            $profile = Profile::find($card->profile_id);
+            $customer = User::find($card->customer_user_id);
             $card->delete();
+            if ($profile) {
+                $profile->forceFill(['is_public' => false])->save();
+                $profile->delete();
+                app(PublicProfileCacheService::class)->invalidateProfile($profile);
+            }
+            $customerRole = $customer?->role instanceof UserRole ? $customer->role : UserRole::tryFrom((string) $customer?->role);
+            if ($customer && $customerRole === UserRole::User) {
+                // Free the email for a new card, as when deleting an agent.
+                $customer->forceFill(['email' => 'deleted_'.time().'_'.$customer->email])->save();
+                $customer->delete();
+            }
         });
     }
 
@@ -241,6 +271,12 @@ class AgentCardService
      */
     public function activateCard(AgentCard $card): AgentCard
     {
+        if (CardExpiryService::isExpired(User::find($card->customer_user_id))) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'card' => ['This card has expired. Renew its plan to make it live again.'],
+            ]);
+        }
+
         $card->update(['status' => AgentCardStatus::Active]);
 
         // Also make the profile public
@@ -347,31 +383,39 @@ class AgentCardService
         // 2. Find card strictly belonging to this agent
         $card = AgentCard::where('agent_id', $agent->id)->findOrFail($cardId);
 
-        // 3. Find customer user
+        return $this->signInAsCardCustomer($agent, $card, 'agent');
+    }
+
+    /**
+     * Sign the browser in as a card's customer so the card can be edited in the studio. The real
+     * account (agent, franchise owner or franchise staff) is remembered in the session as
+     * impersonator_agent_id and restored by "stop impersonation". Callers must already have checked
+     * that $actor may open this card.
+     *
+     * @param string $role 'agent' or 'franchise' — shown in the studio banner and used for the way back.
+     * @return array{user: User, card: AgentCard, redirect_url: string}
+     */
+    public function signInAsCardCustomer(User $actor, AgentCard $card, string $role): array
+    {
+        $agent = $actor;
         $targetUser = User::with('profile')->findOrFail($card->customer_user_id);
 
-        // 4. Security checks:
-        // Cannot impersonate admins or other agents
-        $isTargetAdmin = ($targetUser->role instanceof UserRole && $targetUser->role->isAdmin())
-            || $targetUser->role === 'admin';
-        $isTargetAgent = ($targetUser->role instanceof UserRole && $targetUser->role->isAgent())
-            || $targetUser->role === 'agent';
-
-        if ($isTargetAdmin || $isTargetAgent) {
+        // Only plain customer accounts can be opened this way — never staff, partner or admin accounts.
+        $targetRole = $targetUser->role instanceof UserRole ? $targetUser->role : UserRole::tryFrom((string) $targetUser->role);
+        if ($targetRole !== UserRole::User) {
             throw new \Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException(
-                'Security violation. Agents cannot impersonate administrative or agent accounts.'
+                'Security violation. Only customer accounts can be opened from a card.'
             );
         }
 
-        // Target cannot be self
-        if ($agent->id === $targetUser->id) {
+        if ($actor->id === $targetUser->id) {
             throw new \Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException(
                 'Cannot impersonate your own account.'
             );
         }
 
-        // Verify customer user is actually associated with this agent
-        if ($targetUser->agent_id !== null && $targetUser->agent_id !== $agent->id) {
+        // The customer must belong to the account that owns the card.
+        if ($targetUser->agent_id !== null && $targetUser->agent_id !== $card->agent_id) {
             throw new \Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException(
                 'Unauthorized. You can only impersonate customers of your own cards.'
             );
@@ -400,7 +444,7 @@ class AgentCardService
             $request->session()->put('impersonator_agent_id', $agent->id);
             $request->session()->put('impersonator_agent_name', $agent->name);
             $request->session()->put('impersonator_agent_email', $agent->email);
-            $request->session()->put('impersonator_role', 'agent');
+            $request->session()->put('impersonator_role', $role);
             $request->session()->put('impersonated_at', now()->toIso8601String());
             $request->session()->save();
 
@@ -418,7 +462,7 @@ class AgentCardService
                 'user_id' => $targetUser->id,
                 'event_type' => AccountSecurityEventType::LoginSuccess,
                 'metadata' => [
-                    'action' => 'agent_impersonate',
+                    'action' => $role . '_impersonate',
                     'agent_id' => $agent->id,
                     'agent_email' => $agent->email,
                     'card_id' => $card->id,

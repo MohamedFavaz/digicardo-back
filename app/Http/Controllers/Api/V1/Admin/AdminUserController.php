@@ -33,6 +33,8 @@ class AdminUserController extends Controller
             'role' => $request->query('role'),
             'status' => $request->query('status'),
             'email_verified' => $request->query('email_verified'),
+            // made_by=admin: only customer cards the admin made (not agents, franchises or their customers).
+            'made_by' => $request->query('made_by'),
         ];
 
         $paginator = $this->adminUserService->listUsers($filters, $page, $perPage, $sortBy, $sortDir);

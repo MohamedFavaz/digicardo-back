@@ -61,3 +61,17 @@ Artisan::command('users:fix-profiles', function () {
 
     $this->info("Complete! Fixed {$count} profile(s).");
 });
+
+// Daily inbox alerts for agent / franchise cards that expire within a week or have expired.
+Artisan::command('cards:expiry-alerts', function (\App\Services\CardExpiryService $expiry) {
+    $this->info('Sent '.$expiry->sendAlerts().' card expiry notification(s).');
+})->purpose('Notify agents and franchises about expiring and expired cards');
+
+\Illuminate\Support\Facades\Schedule::command('cards:expiry-alerts')->dailyAt('09:00')->withoutOverlapping();
+
+// Hourly: turn off cards whose plan has run out (renewing turns them back on).
+Artisan::command('cards:expire', function (\App\Services\CardExpiryService $expiry) {
+    $this->info('Turned off '.$expiry->hideExpired().' expired card(s).');
+})->purpose('Hide cards whose validity plan has expired');
+
+\Illuminate\Support\Facades\Schedule::command('cards:expire')->hourly()->withoutOverlapping();

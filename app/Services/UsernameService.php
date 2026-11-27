@@ -31,6 +31,8 @@ class UsernameService
         'admin-login', // admin sign-in route (frontend /admin-login)
         'agent-login', // agent sign-in route (frontend /agent-login)
         'agent', // agent portal (frontend /agent/*)
+        'franchise', // franchise portal (frontend /franchise/*)
+        'franchise-login', // franchise sign-in route (frontend /franchise-login)
         'internal-admin-sign-in', // hidden admin sign-in's internal route
         'forgot-password',
         'reset-password',
@@ -46,6 +48,8 @@ class UsernameService
         'support',
         'help',
         'pricing',
+        'offer', // Meta ad landing page (frontend /offer)
+        'offers',
         'about',
         'terms',
         'privacy',

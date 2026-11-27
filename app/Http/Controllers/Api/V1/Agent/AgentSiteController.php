@@ -25,7 +25,9 @@ class AgentSiteController extends Controller
     private function agent(Request $request): ?User
     {
         $user = $request->user();
-        if (! $user || ! $user->isAgent() || ($request->hasSession() && $request->session()->has('impersonator_agent_id'))) {
+        // Agents and franchise owners have a landing page (franchise routes are owner-only).
+        $role = $user?->role instanceof \App\Enums\UserRole ? $user->role->value : (string) $user?->role;
+        if (! $user || ! in_array($role, ['agent', 'franchise'], true) || ($request->hasSession() && $request->session()->has('impersonator_agent_id'))) {
             return null;
         }
 
@@ -34,7 +36,7 @@ class AgentSiteController extends Controller
 
     private function forbidden(): JsonResponse
     {
-        return $this->errorResponse('AGENT_ONLY', 'Only agents can manage a landing page.', null, Response::HTTP_FORBIDDEN);
+        return $this->errorResponse('AGENT_ONLY', 'Only agents and franchise owners can manage a landing page.', null, Response::HTTP_FORBIDDEN);
     }
 
     public function show(Request $request): JsonResponse

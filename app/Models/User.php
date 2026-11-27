@@ -40,6 +40,7 @@ class User extends Authenticatable
         'validity_label',
         'plan_price_paid',
         'agent_id',
+        'franchise_id',
         'mobile',
         'avatar_url',
     ];
@@ -244,5 +245,25 @@ class User extends Authenticatable
     {
         $role = $this->role;
         return ($role instanceof \App\Enums\UserRole && $role === \App\Enums\UserRole::Agent) || $role === 'agent';
+    }
+
+    // ── Franchise Relationships ──
+
+    /** For a staff account: the franchise owner it works for. */
+    public function franchiseOwner(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(User::class, 'franchise_id');
+    }
+
+    /** For a franchise owner: its staff accounts. */
+    public function franchiseStaffUsers(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(User::class, 'franchise_id');
+    }
+
+    /** For a staff account: the commission rule its franchise owner set. */
+    public function staffSettings(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(FranchiseStaff::class, 'user_id');
     }
 }

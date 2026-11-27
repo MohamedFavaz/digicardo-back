@@ -38,6 +38,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'admin' => \App\Http\Middleware\EnsureUserIsAdmin::class,
             'agent' => \App\Http\Middleware\EnsureUserIsAgent::class,
+            'franchise' => \App\Http\Middleware\EnsureFranchiseMember::class,
         ]);
 
         $middleware->validateCsrfTokens(except: [

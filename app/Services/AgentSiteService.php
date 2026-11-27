@@ -25,7 +25,7 @@ use Illuminate\Validation\ValidationException;
  */
 class AgentSiteService
 {
-    private const RESERVED_SLUGS = ['admin', 'agent', 'agents', 'api', 'partner', 'partners', 'login', 'dashboard', 'digicardo', 'www', 'new', 'edit', 'settings'];
+    private const RESERVED_SLUGS = ['admin', 'agent', 'agents', 'franchise', 'franchises', 'api', 'partner', 'partners', 'login', 'dashboard', 'digicardo', 'www', 'new', 'edit', 'settings'];
 
     public function __construct(
         private readonly DomainService $domains,

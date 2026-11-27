@@ -17,6 +17,12 @@ class AdminAnalyticsController extends Controller
      * Monthly user signup counts for the last N months (default 8).
      * Returns an array of { month: "2026-08", count: 42 }.
      */
+    /** Whole-platform charts for the admin Analytics page. ?days=7|30|90|365 (visitors). */
+    public function platform(Request $request, \App\Services\AdminPlatformAnalyticsService $analytics): JsonResponse
+    {
+        return $this->successResponse($analytics->overview((int) $request->query('days', 30)));
+    }
+
     public function signupsMonthly(Request $request): JsonResponse
     {
         $months = min(24, max(1, (int) $request->query('months', 8)));

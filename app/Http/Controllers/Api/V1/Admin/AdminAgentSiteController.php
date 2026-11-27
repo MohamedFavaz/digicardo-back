@@ -27,7 +27,8 @@ class AdminAgentSiteController extends Controller
 
     private function agent(string $id): User
     {
-        return User::where('role', UserRole::Agent->value)->findOrFail($id);
+        // Agents and franchise owners both have a site (same table, keyed by their user id).
+        return User::whereIn('role', [UserRole::Agent->value, UserRole::Franchise->value])->findOrFail($id);
     }
 
     private function payload(User $agent): array

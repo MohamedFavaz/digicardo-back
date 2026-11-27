@@ -26,6 +26,7 @@ class AgentCard extends Model
      */
     protected $fillable = [
         'agent_id',
+        'created_by_id',
         'customer_user_id',
         'profile_id',
         'card_name',
@@ -36,6 +37,8 @@ class AgentCard extends Model
         'revenue',
         'agent_commission',
         'admin_profit',
+        'sale_amount',
+        'staff_commission',
         'notes',
     ];
 
@@ -51,6 +54,8 @@ class AgentCard extends Model
             'revenue'          => 'decimal:2',
             'agent_commission' => 'decimal:2',
             'admin_profit'     => 'decimal:2',
+            'sale_amount'      => 'decimal:2',
+            'staff_commission' => 'decimal:2',
         ];
     }
 
@@ -62,6 +67,14 @@ class AgentCard extends Model
     public function agent(): BelongsTo
     {
         return $this->belongsTo(User::class, 'agent_id');
+    }
+
+    /**
+     * Who actually made the card (a franchise staff member or the owner). Null for agent cards.
+     */
+    public function createdBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by_id');
     }
 
     /**
