@@ -49,6 +49,8 @@ class AdminFranchiseController extends Controller
             'password' => 'required|string|min:8',
             'card_limit' => 'required|integer|min:1|max:100000',
             'card_price' => 'nullable|numeric|min:0',
+            // One-time franchise fee: when given, the franchise is not charged per card.
+            'franchise_fee' => 'nullable|numeric|min:0|max:100000000',
             'agent_commission' => 'nullable|numeric|min:0',
             'restore_on_delete' => 'nullable|boolean',
         ]);
@@ -77,6 +79,7 @@ class AdminFranchiseController extends Controller
             'status' => 'sometimes|string|in:active,suspended',
             'card_limit' => 'sometimes|integer|min:0|max:100000',
             'card_price' => 'nullable|numeric|min:0',
+            'franchise_fee' => 'nullable|numeric|min:0|max:100000000',
             'agent_commission' => 'nullable|numeric|min:0',
             'restore_on_delete' => 'nullable|boolean',
         ]);

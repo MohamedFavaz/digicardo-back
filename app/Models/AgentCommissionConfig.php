@@ -27,6 +27,7 @@ class AgentCommissionConfig extends Model
     protected $fillable = [
         'agent_id',
         'card_price',
+        'franchise_fee',
         'agent_commission',
         'admin_profit',
         'pricing_model',
@@ -41,6 +42,7 @@ class AgentCommissionConfig extends Model
     {
         return [
             'card_price'       => 'decimal:2',
+            'franchise_fee'    => 'decimal:2',
             'agent_commission' => 'decimal:2',
             'admin_profit'     => 'decimal:2',
             'pricing_model'    => AgentPricingModel::class,

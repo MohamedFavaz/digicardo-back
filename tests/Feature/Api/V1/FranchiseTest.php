@@ -612,4 +612,31 @@ class FranchiseTest extends TestCase
         $this->as($biju)->putJson("/api/v1/franchise/cards/{$card->id}", ['sale_amount' => 5])->assertOk();
         $this->assertEquals(999, $card->fresh()->sale_amount);
     }
+
+    public function test_franchise_with_a_one_time_fee_pays_nothing_per_card(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin, 'status' => UserStatus::Active]);
+        $id = $this->as($admin)->postJson('/api/v1/admin/franchises', [
+            'name' => 'Fee Franchise', 'email' => 'fee@fr.test', 'password' => 'Password123!',
+            'card_limit' => 100, 'franchise_fee' => 50000,
+        ])->assertCreated()->json('data.id');
+        $owner = User::findOrFail($id);
+        $this->assertEquals([50000, 0], [$owner->commissionConfig->franchise_fee, $owner->commissionConfig->card_price]);
+
+        $card = AgentCard::findOrFail($this->makeCard($owner, 'fee-card', 799));
+        $this->assertEquals(0, $card->revenue);
+        $this->assertEquals(0, $this->as($owner)->getJson('/api/v1/franchise/dashboard')->json('data.earnings.digicardo_cost'));
+
+        // An empty price never becomes a hidden ₹500.
+        $id2 = $this->as($admin)->postJson('/api/v1/admin/franchises', [
+            'name' => 'No Price', 'email' => 'noprice@fr.test', 'password' => 'Password123!', 'card_limit' => 5,
+        ])->assertCreated()->json('data.id');
+        $this->assertEquals(0, User::find($id2)->commissionConfig->card_price);
+
+        // Switch the first one to ₹200 per card.
+        $this->as($admin)->putJson("/api/v1/admin/franchises/{$owner->id}", ['franchise_fee' => null, 'card_price' => 200])->assertOk();
+        $cfg = $owner->fresh()->commissionConfig;
+        $this->assertNull($cfg->franchise_fee);
+        $this->assertEquals(200, $cfg->card_price);
+    }
 }

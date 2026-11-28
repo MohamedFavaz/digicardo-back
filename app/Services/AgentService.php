@@ -70,13 +70,17 @@ class AgentService
             ]);
 
             // Create agent-specific commission config
-            $cardPrice = $data['card_price'] ?? 500;
+            // Franchises: a one-time franchise fee means no charge per card. An empty price is ₹0 for a
+            // franchise (never a hidden default); agents keep the old ₹500 default.
+            $franchiseFee = isset($data['franchise_fee']) && $data['franchise_fee'] !== '' ? (float) $data['franchise_fee'] : null;
+            $cardPrice = $franchiseFee !== null ? 0 : ($data['card_price'] ?? ($role === UserRole::Franchise ? 0 : 500));
             $agentCommission = $data['agent_commission'] ?? 200;
             $adminProfit = $cardPrice - $agentCommission;
 
             AgentCommissionConfig::create([
                 'agent_id' => $agent->id,
                 'card_price' => $cardPrice,
+                'franchise_fee' => $franchiseFee,
                 'agent_commission' => $agentCommission,
                 'admin_profit' => max(0, $adminProfit),
                 'pricing_model' => $data['pricing_model'] ?? AgentPricingModel::Fixed,
@@ -127,6 +131,20 @@ class AgentService
             }
 
             // Update commission config if provided
+            // Switching to a one-time franchise fee: no charge per card from now on. Sending
+            // franchise_fee = null switches back to charging per card.
+            if (array_key_exists('franchise_fee', $data)) {
+                $config = $agent->commissionConfig ?? new AgentCommissionConfig(['agent_id' => $agent->id, 'agent_commission' => 0]);
+                $config->franchise_fee = $data['franchise_fee'] === null || $data['franchise_fee'] === '' ? null : (float) $data['franchise_fee'];
+                if ($config->franchise_fee !== null) {
+                    $config->card_price = 0;
+                    $data['card_price'] = 0;
+                }
+                $config->admin_profit = (float) $config->card_price - (float) $config->agent_commission;
+                $config->save();
+                $agent->setRelation('commissionConfig', $config);
+            }
+
             if (isset($data['card_price']) || isset($data['agent_commission'])) {
                 $config = $agent->commissionConfig;
                 if (!$config) {
