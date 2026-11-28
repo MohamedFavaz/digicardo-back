@@ -65,6 +65,18 @@ class FranchiseAnalyticsService
             }
         }
 
+        // Renewal money (franchise's in full) is counted as money collected, in the month it was taken.
+        $renewals = \App\Models\FranchiseCardRenewal::where('franchise_id', $owner->id)
+            ->when(! $isOwner, fn ($q) => $q->where('renewed_by_id', $actor->id))
+            ->get(['renewed_by_id', 'amount', 'renewed_on']);
+        foreach ($renewals as $r) {
+            $key = Carbon::parse($r->renewed_on)->format('Y-m');
+            if (isset($months[$key])) {
+                $months[$key]['sales'] += (float) $r->amount;
+            }
+        }
+        $renewalsBy = $renewals->groupBy('renewed_by_id')->map(fn ($g) => (float) $g->sum('amount'));
+
         // ── Visitors: card views and taps per day (zero-filled) and per card
         $profileIds = $cards->pluck('profile_id')->filter()->values();
         $daily = [];
@@ -119,7 +131,7 @@ class FranchiseAnalyticsService
                     'id' => $id,
                     'name' => $id === $owner->id ? 'You (owner)' : ($group->first()->createdBy?->name ?? 'Removed staff'),
                     'cards' => $group->count(),
-                    'sales' => round((float) $group->sum('sale_amount'), 2),
+                    'sales' => round((float) $group->sum('sale_amount') + ($renewalsBy[$id] ?? 0), 2),
                     'commission' => round((float) $group->sum('staff_commission'), 2),
                 ];
             }
@@ -135,7 +147,8 @@ class FranchiseAnalyticsService
             'totals' => [
                 'cards' => $cards->count(),
                 'live' => $status['live'],
-                'sales' => round((float) $cards->sum('sale_amount'), 2),
+                'sales' => round((float) $cards->sum('sale_amount') + (float) $renewals->sum('amount'), 2),
+                'renewals' => round((float) $renewals->sum('amount'), 2),
                 'commission' => round((float) $cards->sum('staff_commission'), 2),
                 'views' => $totalViews,
                 'taps' => $totalTaps,

@@ -45,7 +45,42 @@ class FranchiseService
 
     public function createFranchise(array $data): User
     {
-        return $this->agents->createAgent($data, UserRole::Franchise);
+        return DB::transaction(function () use ($data) {
+            $owner = $this->agents->createAgent($data, UserRole::Franchise);
+            $this->syncFeeSale($owner);
+
+            return $owner;
+        });
+    }
+
+    public const FEE_SALE_LABEL = 'Franchise fee';
+
+    /**
+     * The one-time franchise fee is admin income: it is kept as one sale in Accounts (admin_sales),
+     * updated when the admin changes the fee and removed when the franchise switches to per-card.
+     */
+    public function syncFeeSale(User $owner): void
+    {
+        $fee = $owner->commissionConfig()->value('franchise_fee');
+        $sale = \App\Models\AdminSale::where('user_id', $owner->id)->where('plan_label', self::FEE_SALE_LABEL)->first();
+        if ($fee === null || (float) $fee <= 0) {
+            $sale?->delete();
+
+            return;
+        }
+        if ($sale) {
+            $sale->update(['amount' => (float) $fee]);
+
+            return;
+        }
+        \App\Models\AdminSale::create([
+            'user_id' => $owner->id,
+            'validity_plan_id' => null,
+            'plan_label' => self::FEE_SALE_LABEL,
+            'amount' => (float) $fee,
+            'currency_symbol' => '₹',
+            'sale_date' => now()->toDateString(),
+        ]);
     }
 
     public function findFranchise(string $id): User
@@ -75,6 +110,7 @@ class FranchiseService
             FranchiseStaffPayment::where('franchise_id', $owner->id)->delete();
             \App\Models\FranchisePlan::where('franchise_id', $owner->id)->delete();
             \App\Models\FranchiseCashHandover::where('franchise_id', $owner->id)->delete();
+            \App\Models\FranchiseCardRenewal::where('franchise_id', $owner->id)->delete();
             $this->agents->deleteAgent($owner);
         });
     }
@@ -167,6 +203,42 @@ class FranchiseService
 
             return $card->fresh(['profile', 'customerUser:id,expires_at,validity_label', 'createdBy:id,name,role']);
         });
+    }
+
+    /**
+     * Renew a card with one of the franchise's plans and record what the customer paid. Renewal
+     * money is the franchise's in full: no staff commission and nothing to Digicardo. When a staff
+     * member renews, the whole amount is added to the cash they hand over.
+     */
+    public function renewCard(User $owner, User $actor, AgentCard $card, \App\Models\ValidityPlan $plan, ?float $amount = null): \Illuminate\Support\Carbon
+    {
+        return DB::transaction(function () use ($owner, $actor, $card, $plan, $amount) {
+            $customer = User::findOrFail($card->customer_user_id);
+            $expiresAt = app(CardExpiryService::class)->renew($customer, $plan);
+
+            \App\Models\FranchiseCardRenewal::create([
+                'franchise_id' => $owner->id,
+                'agent_card_id' => $card->id,
+                'renewed_by_id' => $actor->id,
+                'validity_plan_id' => $plan->id,
+                'plan_label' => $plan->name,
+                'amount' => round($amount ?? (float) $plan->price, 2),
+                'renewed_on' => now()->toDateString(),
+            ]);
+
+            return $expiresAt;
+        });
+    }
+
+    /** Renewal money per person who renewed: [user_id => amount]. */
+    public function renewalTotals(User $owner): array
+    {
+        return \App\Models\FranchiseCardRenewal::where('franchise_id', $owner->id)
+            ->selectRaw('renewed_by_id, COALESCE(SUM(amount), 0) as total')
+            ->groupBy('renewed_by_id')
+            ->pluck('total', 'renewed_by_id')
+            ->map(fn ($v) => (float) $v)
+            ->all();
     }
 
     /** Card details anyone with access may change; the owner may also correct the money fields. */
@@ -268,15 +340,18 @@ class FranchiseService
             ->pluck('paid', 'staff_id');
 
         $handovers = app(FranchiseCashService::class)->totalsByStaff($owner);
+        $renewals = $this->renewalTotals($owner);
 
-        return $staff->map(function (User $s) use ($cardStats, $paid, $handovers) {
+        return $staff->map(function (User $s) use ($cardStats, $paid, $handovers, $renewals) {
             $stats = $cardStats->get($s->id);
             $earned = (float) ($stats->earned ?? 0);
             $paidAmount = (float) ($paid[$s->id] ?? 0);
             $sales = (float) ($stats->sales ?? 0);
             $handedOver = (float) ($handovers[$s->id]['confirmed'] ?? 0);
-            // Collected − commission kept − cash handed over (confirmed) + commission paid out by the owner.
-            $cashDue = round($sales - $earned - $handedOver + $paidAmount, 2);
+            $renewed = (float) ($renewals[$s->id] ?? 0);
+            // Collected (cards + renewals) − commission kept − cash handed over (confirmed) + commission
+            // paid out by the owner. Renewals carry no commission: all of it goes to the owner.
+            $cashDue = round($sales + $renewed - $earned - $handedOver + $paidAmount, 2);
 
             return [
                 'id' => $s->id,
@@ -292,7 +367,8 @@ class FranchiseService
                 'earned' => $earned,
                 'paid' => $paidAmount,
                 'balance' => round($earned - $paidAmount, 2),
-                'to_hand_over' => round($sales - $earned, 2),
+                'renewals' => $renewed,
+                'to_hand_over' => round($sales + $renewed - $earned, 2),
                 'handed_over' => $handedOver,
                 'pending_handover' => (float) ($handovers[$s->id]['pending'] ?? 0),
                 // > 0: the staff member still holds this much franchise money; < 0: the franchise owes them.
@@ -478,12 +554,16 @@ class FranchiseService
             $collected = (float) $scope()->sum('sale_amount');
             $commission = (float) $scope()->sum('staff_commission');
             $digicardo = (float) $scope()->sum('revenue');
+            // Renewals are franchise money in full (no commission, nothing to Digicardo).
+            $renewals = (float) \App\Models\FranchiseCardRenewal::where('franchise_id', $owner->id)->sum('amount');
+            $renewalsMonth = (float) \App\Models\FranchiseCardRenewal::where('franchise_id', $owner->id)->where('renewed_on', '>=', now()->startOfMonth()->toDateString())->sum('amount');
             $data['earnings'] = [
                 'collected' => round($collected, 2),
+                'renewals' => round($renewals, 2),
                 'staff_commission' => round($commission, 2),
                 'digicardo_cost' => round($digicardo, 2),
-                'net' => round($collected - $commission - $digicardo, 2),
-                'this_month_collected' => round((float) $scope()->where('created_at', '>=', now()->startOfMonth())->sum('sale_amount'), 2),
+                'net' => round($collected + $renewals - $commission - $digicardo, 2),
+                'this_month_collected' => round((float) $scope()->where('created_at', '>=', now()->startOfMonth())->sum('sale_amount') + $renewalsMonth, 2),
             ];
         } else {
             $earned = (float) $scope()->sum('staff_commission');
@@ -491,6 +571,7 @@ class FranchiseService
             $settings = FranchiseStaff::where('user_id', $actor->id)->first();
             $collected = (float) $scope()->sum('sale_amount');
             $hand = app(FranchiseCashService::class)->totalsByStaff($owner)[$actor->id] ?? [];
+            $renewed = (float) ($this->renewalTotals($owner)[$actor->id] ?? 0);
             $data['my_commission'] = [
                 'commission_type' => $settings?->commission_type ?? 'fixed',
                 'commission_value' => (float) ($settings?->commission_value ?? 0),
@@ -498,10 +579,11 @@ class FranchiseService
                 'paid' => $paid,
                 'balance' => round($earned - $paid, 2),
                 'collected' => $collected,
-                'to_hand_over' => round($collected - $earned, 2),
+                'renewals' => $renewed,
+                'to_hand_over' => round($collected + $renewed - $earned, 2),
                 'handed_over' => (float) ($hand['confirmed'] ?? 0),
                 'pending_handover' => (float) ($hand['pending'] ?? 0),
-                'cash_due' => round($collected - $earned - (float) ($hand['confirmed'] ?? 0) + $paid, 2),
+                'cash_due' => round($collected + $renewed - $earned - (float) ($hand['confirmed'] ?? 0) + $paid, 2),
             ];
         }
 

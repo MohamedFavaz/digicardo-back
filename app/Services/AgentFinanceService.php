@@ -18,12 +18,13 @@ class AgentFinanceService
      */
     public function getFinancialDashboard(): array
     {
-        $totalRevenue = (float) AgentCard::sum('revenue');
-        $totalProfit = (float) AgentCard::sum('admin_profit');
-        $totalCommission = (float) AgentCard::sum('agent_commission');
+        // Agents only: franchises pay a fee (or a price per card) and earn no commission.
+        $totalRevenue = (float) AgentService::agentCards()->sum('revenue');
+        $totalProfit = (float) AgentService::agentCards()->sum('admin_profit');
+        $totalCommission = (float) AgentService::agentCards()->sum('agent_commission');
         $paidCommission = (float) AgentPaymentRecord::where('status', 'paid')->sum('amount');
         $pendingPayments = max(0, $totalCommission - $paidCommission);
-        $totalCardsSold = AgentCard::count();
+        $totalCardsSold = AgentService::agentCards()->count();
 
         // Monthly revenue (last 12 months) — database-agnostic
         $driver = DB::connection()->getDriverName();
@@ -31,7 +32,7 @@ class AgentFinanceService
             ? "strftime('%Y-%m', created_at)"
             : "DATE_FORMAT(created_at, '%Y-%m')";
 
-        $monthlyRevenue = AgentCard::selectRaw("{$dateExpr} as month, SUM(revenue) as revenue, SUM(admin_profit) as profit, SUM(agent_commission) as commission")
+        $monthlyRevenue = AgentService::agentCards()->selectRaw("{$dateExpr} as month, SUM(revenue) as revenue, SUM(admin_profit) as profit, SUM(agent_commission) as commission")
             ->where('created_at', '>=', now()->subMonths(12))
             ->groupBy('month')
             ->orderBy('month')
@@ -54,7 +55,7 @@ class AgentFinanceService
      */
     public function getRevenueReport(array $filters = []): LengthAwarePaginator
     {
-        $query = AgentCard::with(['agent'])
+        $query = AgentService::agentCards()->with(['agent'])
             ->select('agent_id')
             ->selectRaw('COUNT(*) as total_cards')
             ->selectRaw('SUM(revenue) as total_revenue')

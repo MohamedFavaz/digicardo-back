@@ -75,10 +75,17 @@ class AdminPlatformAnalyticsService
             }
         }
         // Admin sales (plans sold to admin-made cards) + what partners pay per card.
-        foreach (AdminSale::where('sale_date', '>=', $since->toDateString())->get(['amount', 'sale_date']) as $s) {
+        // Franchise fees count as franchise money, plans the admin sold to an agent's customer as agent money.
+        $sales = DB::table('admin_sales')
+            ->leftJoin('users as su', 'su.id', '=', 'admin_sales.user_id')
+            ->leftJoin('users as sp', 'sp.id', '=', 'su.agent_id')
+            ->where('admin_sales.sale_date', '>=', $since->toDateString())
+            ->get(['admin_sales.amount', 'admin_sales.sale_date', 'su.role as sale_role', 'sp.role as partner_role']);
+        foreach ($sales as $s) {
             $key = Carbon::parse($s->sale_date)->format('Y-m');
+            $source = $s->sale_role === 'franchise' || $s->partner_role === 'franchise' ? 'franchises' : ($s->partner_role === 'agent' ? 'agents' : 'admin');
             if (isset($money[$key])) {
-                $money[$key]['admin'] += (float) $s->amount;
+                $money[$key][$source] += (float) $s->amount;
             }
         }
         $partnerCards = AgentCard::query()

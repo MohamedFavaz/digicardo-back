@@ -463,6 +463,18 @@ class AdminUserService
         // Same renewal as the franchise panel: extend, re-activate, turn the card back on.
         $expiresAt = app(CardExpiryService::class)->renew($user, $plan);
 
+        // A renewal is a sale: it shows in Accounts and analytics like the first plan did.
+        if ((float) $plan->price > 0) {
+            AdminSale::create([
+                'user_id' => $user->id,
+                'validity_plan_id' => $plan->id,
+                'plan_label' => $plan->name.' (renewal)',
+                'amount' => (float) $plan->price,
+                'currency_symbol' => $plan->currency_symbol,
+                'sale_date' => now()->toDateString(),
+            ]);
+        }
+
         $this->auditService->log($actor, 'user.validity_renewed', 'user', $user->id, [
             'plan' => $plan->name,
             'expires_at' => $expiresAt->toDateString(),

@@ -85,6 +85,7 @@ class AdminFranchiseController extends Controller
         ]);
 
         $franchise = $this->agents->updateAgent($franchise, $validated);
+        $this->franchises->syncFeeSale($franchise);
 
         return response()->json(['success' => true, 'data' => $franchise, 'message' => 'Franchise updated.']);
     }

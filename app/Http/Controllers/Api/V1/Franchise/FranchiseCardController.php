@@ -210,11 +210,14 @@ class FranchiseCardController extends Controller
     public function renew(Request $request, string $id, \App\Services\CardExpiryService $expiry): JsonResponse
     {
         $card = $this->franchises->findCard($this->owner($request), $request->user(), $id);
-        $data = $request->validate(['validity_plan_id' => 'required|string|max:26']);
+        $data = $request->validate([
+            'validity_plan_id' => 'required|string|max:26',
+            // What the customer paid for the renewal (defaults to the plan price). All of it is franchise money.
+            'amount' => 'nullable|numeric|min:0|max:10000000',
+        ]);
         $plan = app(\App\Services\FranchisePlanService::class)->allowedPlan($this->owner($request), $data['validity_plan_id']);
 
-        $customer = \App\Models\User::findOrFail($card->customer_user_id);
-        $expiresAt = $expiry->renew($customer, $plan);
+        $expiresAt = $this->franchises->renewCard($this->owner($request), $request->user(), $card, $plan, isset($data['amount']) ? (float) $data['amount'] : null);
         $card->load(['profile', 'customerUser:id,name,email,mobile,status,expires_at,validity_label', 'createdBy' => fn ($q) => $q->withTrashed()->select('id', 'name', 'role')]);
 
         return response()->json([

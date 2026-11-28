@@ -639,4 +639,88 @@ class FranchiseTest extends TestCase
         $this->assertNull($cfg->franchise_fee);
         $this->assertEquals(200, $cfg->card_price);
     }
+
+    public function test_franchise_fee_is_admin_income_and_franchises_never_earn_agent_commission(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin, 'status' => UserStatus::Active]);
+        // No agent_commission sent: a franchise must not get the agents' ₹200 default.
+        $id = $this->as($admin)->postJson('/api/v1/admin/franchises', [
+            'name' => 'Fee Franchise', 'email' => 'fee@fr.test', 'password' => 'Password123!',
+            'card_limit' => 100, 'franchise_fee' => 50000,
+        ])->assertCreated()->json('data.id');
+        $owner = User::findOrFail($id);
+        $this->assertEquals(0, $owner->commissionConfig->agent_commission);
+
+        // The fee shows in the admin's Accounts as one sale, and follows later changes.
+        $fee = fn () => \App\Models\AdminSale::where('user_id', $owner->id)->where('plan_label', 'Franchise fee');
+        $this->assertEquals(50000, $fee()->value('amount'));
+        $this->as($admin)->putJson("/api/v1/admin/franchises/{$owner->id}", ['franchise_fee' => 60000, 'agent_commission' => 999])->assertOk();
+        $this->assertSame(1, $fee()->count());
+        $this->assertEquals(60000, $fee()->value('amount'));
+        $this->assertEquals(0, $owner->fresh()->commissionConfig->agent_commission);
+        $this->assertEquals(60000, $this->as($admin)->getJson('/api/v1/admin/analytics/platform')->assertOk()->json('data.money_monthly.11.franchises'));
+
+        // A franchise card adds nothing to the agents' commission or "pending payments".
+        $this->makeCard($owner, 'fee-card', 799);
+        $agentId = $this->as($admin)->postJson('/api/v1/admin/agents', [
+            'name' => 'Agent A', 'email' => 'agent-a@test.test', 'password' => 'Password123!', 'card_limit' => 5,
+        ])->assertCreated()->json('data.id');
+        $this->as(User::findOrFail($agentId))->postJson('/api/v1/agent/cards', [
+            'customer_name' => 'Agent Customer', 'customer_email' => 'ac@customer.test', 'username' => 'agent-cust', 'password' => 'Password123!',
+        ])->assertCreated();
+        $fin = $this->as($admin)->getJson('/api/v1/admin/agent-finance/dashboard')->assertOk()->json('data');
+        $this->assertEquals([1, 500, 200, 200], [$fin['total_cards_sold'], $fin['total_revenue'], $fin['total_commission'], $fin['pending_payments']]);
+
+        // Switching to per card removes the fee sale.
+        $this->as($admin)->putJson("/api/v1/admin/franchises/{$owner->id}", ['franchise_fee' => null, 'card_price' => 200])->assertOk();
+        $this->assertSame(0, $fee()->count());
+    }
+
+    public function test_renewal_money_goes_to_the_franchise_and_staff_hand_it_over_in_full(): void
+    {
+        $owner = $this->makeFranchise();
+        $anu = $this->addStaff($owner, 'anu@kochi.test', 'fixed', 200);
+        app(\App\Services\ValidityPlanService::class)->ensureDefaults();
+        $year = \App\Models\ValidityPlan::where('months', 12)->firstOrFail();
+
+        // Anu sells a card for ₹1000 and keeps ₹200 commission: ₹800 to hand over.
+        $card = $this->makeCard($anu, 'anu-shop', 1000);
+        $mine = fn () => $this->as($anu)->getJson('/api/v1/franchise/dashboard')->assertOk()->json('data.my_commission');
+        $this->assertEquals(800, $mine()['cash_due']);
+
+        // She renews it for ₹500 (no commission on renewals): she now holds ₹1300 of franchise money.
+        $this->as($anu)->postJson("/api/v1/franchise/cards/{$card}/renew", ['validity_plan_id' => $year->id, 'amount' => 500])->assertOk();
+        $this->assertEquals([500, 1300, 1300], [$mine()['renewals'], $mine()['to_hand_over'], $mine()['cash_due']]);
+        $this->assertEquals(200, AgentCard::find($card)->staff_commission);
+
+        // The owner renews another card with the plan price (default amount).
+        $own = $this->makeCard($owner, 'owner-shop', 700);
+        $this->as($owner)->postJson("/api/v1/franchise/cards/{$own}/renew", ['validity_plan_id' => $year->id])->assertOk();
+        $earn = $this->as($owner)->getJson('/api/v1/franchise/dashboard')->json('data.earnings');
+        $renewals = 500 + (float) $year->price;
+        // Collected 1700 + renewals − ₹200 commission − 2 × ₹300 per card to Digicardo.
+        $this->assertEquals([1700, $renewals, 200, 600, 1700 + $renewals - 200 - 600], [$earn['collected'], $earn['renewals'], $earn['staff_commission'], $earn['digicardo_cost'], $earn['net']]);
+        $this->assertEquals(1700 + $renewals, $this->as($owner)->getJson('/api/v1/franchise/analytics')->assertOk()->json('data.totals.sales'));
+
+        // She hands over ₹1300 and the owner confirms: nothing left with her.
+        $hid = $this->as($anu)->postJson('/api/v1/franchise/handovers', ['amount' => 1300])->assertCreated()->json('data.id');
+        $this->as($owner)->postJson("/api/v1/franchise/handovers/{$hid}/confirm")->assertOk();
+        $this->assertEquals(0, $mine()['cash_due']);
+        $staff = collect($this->as($owner)->getJson('/api/v1/franchise/dashboard')->json('data.staff'))->keyBy('email');
+        $this->assertEquals([500, 0], [$staff['anu@kochi.test']['renewals'], $staff['anu@kochi.test']['cash_due']]);
+        $this->assertEquals(0, $this->as($owner)->getJson('/api/v1/franchise/dashboard')->json('data.cash_with_staff'));
+    }
+
+    public function test_admin_renewal_is_recorded_as_a_sale(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin, 'status' => UserStatus::Active]);
+        app(\App\Services\ValidityPlanService::class)->ensureDefaults();
+        $plan = \App\Models\ValidityPlan::where('price', '>', 0)->firstOrFail();
+        $customer = User::factory()->create(['role' => UserRole::User, 'status' => UserStatus::Active, 'expires_at' => now()->subDay()]);
+
+        $this->as($admin)->postJson("/api/v1/admin/users/{$customer->id}/renew", ['validity_plan_id' => $plan->id])->assertOk();
+        $sale = \App\Models\AdminSale::where('user_id', $customer->id)->firstOrFail();
+        $this->assertEquals((float) $plan->price, (float) $sale->amount);
+        $this->assertStringContainsString('renewal', $sale->plan_label);
+    }
 }

@@ -74,7 +74,8 @@ class AgentService
             // franchise (never a hidden default); agents keep the old ₹500 default.
             $franchiseFee = isset($data['franchise_fee']) && $data['franchise_fee'] !== '' ? (float) $data['franchise_fee'] : null;
             $cardPrice = $franchiseFee !== null ? 0 : ($data['card_price'] ?? ($role === UserRole::Franchise ? 0 : 500));
-            $agentCommission = $data['agent_commission'] ?? 200;
+            // Franchises pay (a fee or a price per card) and never earn an agent commission.
+            $agentCommission = $role === UserRole::Franchise ? 0 : ($data['agent_commission'] ?? 200);
             $adminProfit = $cardPrice - $agentCommission;
 
             AgentCommissionConfig::create([
@@ -97,6 +98,10 @@ class AgentService
      */
     public function updateAgent(User $agent, array $data): User
     {
+        if (FranchiseService::roleOf($agent) === UserRole::Franchise && array_key_exists('agent_commission', $data)) {
+            $data['agent_commission'] = 0;
+        }
+
         return DB::transaction(function () use ($agent, $data) {
             // Update user fields
             $userFields = [];
@@ -248,10 +253,11 @@ class AgentService
             ->where('status', UserStatus::Active)
             ->count();
 
-        $totalCards = AgentCard::count();
-        $totalRevenue = (float) AgentCard::sum('revenue');
-        $totalProfit = (float) AgentCard::sum('admin_profit');
-        $totalCommission = (float) AgentCard::sum('agent_commission');
+        // Agents only: franchise cards are accounted for in the franchise pages.
+        $totalCards = self::agentCards()->count();
+        $totalRevenue = (float) self::agentCards()->sum('revenue');
+        $totalProfit = (float) self::agentCards()->sum('admin_profit');
+        $totalCommission = (float) self::agentCards()->sum('agent_commission');
 
         // Pending payments = total commission earned − total commission paid out
         $paidCommission = (float) AgentPaymentRecord::where('status', 'paid')->sum('amount');
@@ -265,6 +271,12 @@ class AgentService
             'total_commission' => $totalCommission,
             'pending_payments' => max(0, $totalCommission - $paidCommission),
         ];
+    }
+
+    /** Cards made by agents (not franchises), for the admin's agent money pages. */
+    public static function agentCards(): \Illuminate\Database\Eloquent\Builder
+    {
+        return AgentCard::query()->whereHas('agent', fn ($q) => $q->where('role', UserRole::Agent->value));
     }
 
     /**
