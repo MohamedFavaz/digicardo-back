@@ -280,6 +280,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/audit-logs', [\App\Http\Controllers\Api\V1\Admin\AdminAuditLogController::class, 'index'])->name('api.v1.admin.audit-logs.index');
 
             // ── Validity & Expiry Management ──────────────────────────────────────────
+            Route::post('/users/{id}/convert', [\App\Http\Controllers\Api\V1\Admin\AdminUserController::class, 'convert'])->name('api.v1.admin.users.convert');
             Route::post('/users/{id}/renew', [\App\Http\Controllers\Api\V1\Admin\AdminUserController::class, 'renew'])->name('api.v1.admin.users.renew');
 
             // ── Validity Plans (Settings > Plan Prices) ───────────────────────────────

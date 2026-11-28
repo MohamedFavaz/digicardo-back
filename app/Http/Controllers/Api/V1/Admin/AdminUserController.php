@@ -158,6 +158,41 @@ class AdminUserController extends Controller
     }
 
     /**
+     * Convert an Admin Direct Card into an agent or franchise: creates the partner account (own
+     * login, card limit, pricing) and hands the card over as its first card. One-way.
+     */
+    public function convert(Request $request, string $id): JsonResponse
+    {
+        $request->merge(['email' => strtolower(trim((string) $request->input('email')))]);
+        $validated = $request->validate([
+            'type' => 'required|string|in:agent,franchise',
+            'name' => 'required|string|min:2|max:100',
+            'email' => ['required', 'email', 'max:255', \Illuminate\Validation\Rule::unique('users', 'email')->whereNull('deleted_at')],
+            'mobile' => 'nullable|string|min:10|max:20',
+            'password' => 'required|string|min:8',
+            'card_limit' => 'required|integer|min:1|max:100000',
+            'card_price' => 'nullable|numeric|min:0',
+            'agent_commission' => 'nullable|numeric|min:0',
+            'franchise_fee' => 'nullable|numeric|min:0|max:100000000',
+            'restore_on_delete' => 'nullable|boolean',
+            'record_sale' => 'nullable|boolean',
+            'sale_amount' => 'nullable|required_if:record_sale,true|numeric|min:0',
+            'sale_commission' => 'nullable|numeric|min:0',
+        ]);
+        if ($validated['type'] === 'agent') {
+            unset($validated['franchise_fee']);
+        }
+
+        $result = app(\App\Services\CardConversionService::class)->convert($request->user(), $id, $validated);
+
+        return $this->successResponse([
+            'partner' => $result['partner'],
+            'card_id' => $result['card']->id,
+            'type' => $validated['type'],
+        ], ['message' => $validated['type'] === 'franchise' ? 'Card converted to a franchise.' : 'Card converted to an agent.']);
+    }
+
+    /**
      * Permanently delete a user account, their profile link, and all associated data.
      */
     public function destroy(Request $request, string $id): JsonResponse
