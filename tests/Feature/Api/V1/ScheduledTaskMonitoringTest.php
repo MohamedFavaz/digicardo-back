@@ -18,7 +18,7 @@ class ScheduledTaskMonitoringTest extends TestCase
 
         // Record a mock task run
         $service = app(ScheduledTaskMonitoringService::class);
-        $service->recordTaskExecution('Digicardo:reconcile-subscriptions', 0.25, true);
+        $service->recordTaskExecution('Tapwo:reconcile-subscriptions', 0.25, true);
 
         $response = $this->actingAs($admin, 'sanctum')->getJson('/api/v1/admin/operations/scheduler');
 
@@ -43,7 +43,7 @@ class ScheduledTaskMonitoringTest extends TestCase
 
         // Verify the recorded task has healthy status
         $tasks = collect($response->json('data.tasks'));
-        $reconTask = $tasks->firstWhere('command', 'Digicardo:reconcile-subscriptions');
+        $reconTask = $tasks->firstWhere('command', 'Tapwo:reconcile-subscriptions');
         $this->assertNotNull($reconTask);
         $this->assertEquals('healthy', $reconTask['status']);
         $this->assertEquals(0.25, $reconTask['last_duration_seconds']);

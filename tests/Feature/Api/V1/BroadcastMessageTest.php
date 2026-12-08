@@ -105,7 +105,7 @@ class BroadcastMessageTest extends TestCase
             ->assertJsonCount(1, 'data.items')
             ->assertJsonPath('data.items.0.type', 'admin_message')
             ->assertJsonPath('data.items.0.category', 'message')
-            ->assertJsonPath('data.items.0.data.sender_name', 'Digicardo team')
+            ->assertJsonPath('data.items.0.data.sender_name', 'Tapwo team')
             ->assertJsonPath('data.items.0.data.link_url', '/dashboard/edit');
     }
 

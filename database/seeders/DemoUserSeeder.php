@@ -40,7 +40,7 @@ class DemoUserSeeder extends Seeder
         if (!$admin) {
             User::forceCreate([
                 'id' => (string) Str::ulid(),
-                'name' => 'Digicardo Admin',
+                'name' => 'Tapwo Admin',
                 'email' => 'admin@Digicardo.app',
                 'password' => Hash::make('AdminPass123!'),
                 'role' => 'admin',
@@ -49,7 +49,7 @@ class DemoUserSeeder extends Seeder
             ]);
         } else {
             $admin->forceFill([
-                'name' => 'Digicardo Admin',
+                'name' => 'Tapwo Admin',
                 'password' => Hash::make('AdminPass123!'),
                 'role' => 'admin',
                 'status' => 'active',
@@ -131,7 +131,7 @@ class DemoUserSeeder extends Seeder
                 'title' => 'Subscribe to Weekly Tech Insights',
                 'description' => 'Get curated deep-dives into modern web development and SaaS engineering every Friday.',
                 'button_label' => 'Join Newsletter Free',
-                'url' => 'https://Digicardo.app',
+                'url' => 'https://tapwo.in',
                 'style' => 'gradient',
                 'size' => 'large',
             ],

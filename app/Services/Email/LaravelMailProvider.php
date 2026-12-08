@@ -43,7 +43,7 @@ class LaravelMailProvider implements EmailProviderInterface
 
     public function sendTemplate(string $to, string $template, array $data = []): string
     {
-        $subject = $data['subject'] ?? 'Digicardo Notification';
+        $subject = $data['subject'] ?? 'Tapwo Notification';
         $messageId = 'tmpl_' . (string) Ulid::generate();
 
         Mail::send($template, $data, function ($message) use ($to, $subject) {

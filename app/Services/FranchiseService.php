@@ -211,7 +211,7 @@ class FranchiseService
 
     /**
      * Renew a card with one of the franchise's plans and record what the customer paid. Renewal
-     * money is the franchise's in full: no staff commission and nothing to Digicardo. When a staff
+     * money is the franchise's in full: no staff commission and nothing to Tapwo. When a staff
      * member renews, the whole amount is added to the cash they hand over.
      */
     public function renewCard(User $owner, User $actor, AgentCard $card, \App\Models\ValidityPlan $plan, ?float $amount = null): \Illuminate\Support\Carbon
@@ -561,11 +561,11 @@ class FranchiseService
             $data['cash_with_staff'] = round(array_sum(array_map(fn ($s) => max(0, $s['cash_due']), $staff)), 2);
             $data['pending_handovers'] = app(FranchiseCashService::class)->pendingCount($owner);
             // Franchise earnings: what customers paid, less staff commission and what the franchise
-            // pays Digicardo per card (agent_cards.revenue = the admin's card price).
+            // pays Tapwo per card (agent_cards.revenue = the admin's card price).
             $collected = (float) $scope()->sum('sale_amount');
             $commission = (float) $scope()->sum('staff_commission');
             $digicardo = (float) $scope()->sum('revenue');
-            // Renewals are franchise money in full (no commission, nothing to Digicardo).
+            // Renewals are franchise money in full (no commission, nothing to Tapwo).
             $renewals = (float) \App\Models\FranchiseCardRenewal::where('franchise_id', $owner->id)->sum('amount');
             $renewalsMonth = (float) \App\Models\FranchiseCardRenewal::where('franchise_id', $owner->id)->where('renewed_on', '>=', now()->startOfMonth()->toDateString())->sum('amount');
             $data['earnings'] = [

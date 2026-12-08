@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\Route;
 | API Routes — Version 1
 |--------------------------------------------------------------------------
 |
-| All Digicardo API endpoints are versioned under /api/v1/*
+| All Tapwo API endpoints are versioned under /api/v1/*
 | Standard response format: { success, data, meta } or { success, error }
 |
 */

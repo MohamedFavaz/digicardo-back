@@ -5,7 +5,7 @@ namespace App\Services\Email;
 class EmailTemplateService
 {
     /**
-     * Wrap content in the branded Digicardo base email layout.
+     * Wrap content in the branded Tapwo base email layout.
      */
     public function renderLayout(string $title, string $contentHtml, ?string $actionUrl = null, ?string $actionText = null): string
     {
@@ -43,7 +43,7 @@ HTML;
                     <tr>
                         <td align="center">
                             <span style="font-size: 22px; font-weight: 900; color: #ffffff; letter-spacing: -0.03em;">
-                                ⚡ Digicardo
+                                ⚡ Tapwo
                             </span>
                         </td>
                     </tr>
@@ -72,7 +72,7 @@ HTML;
                 <table role="presentation" width="100%" style="max-width: 580px; margin-top: 24px;">
                     <tr>
                         <td align="center" style="font-size: 12px; color: #64748b;">
-                            &copy; {$year} Digicardo. All rights reserved.
+                            &copy; {$year} Tapwo. All rights reserved.
                         </td>
                     </tr>
                 </table>
@@ -90,11 +90,11 @@ HTML;
     public function renderVerifyEmail(string $name, string $verifyUrl): array
     {
         $safeName = htmlspecialchars($name, ENT_QUOTES, 'UTF-8');
-        $html = "<p>Hi {$safeName},</p><p>Thank you for signing up for Digicardo! Please verify your email address to confirm your account.</p>";
-        $fullHtml = $this->renderLayout('Verify your Digicardo email', $html, $verifyUrl, 'Verify Email Address');
-        $text = "Hi {$name},\n\nThank you for signing up for Digicardo! Please verify your email by visiting:\n{$verifyUrl}\n\nDigicardo Team";
+        $html = "<p>Hi {$safeName},</p><p>Thank you for signing up for Tapwo! Please verify your email address to confirm your account.</p>";
+        $fullHtml = $this->renderLayout('Verify your Tapwo email', $html, $verifyUrl, 'Verify Email Address');
+        $text = "Hi {$name},\n\nThank you for signing up for Tapwo! Please verify your email by visiting:\n{$verifyUrl}\n\nTapwo Team";
 
-        return ['subject' => 'Verify your email address — Digicardo', 'html' => $fullHtml, 'text' => $text];
+        return ['subject' => 'Verify your email address — Tapwo', 'html' => $fullHtml, 'text' => $text];
     }
 
     /**
@@ -103,11 +103,11 @@ HTML;
     public function renderPasswordReset(string $name, string $resetUrl): array
     {
         $safeName = htmlspecialchars($name, ENT_QUOTES, 'UTF-8');
-        $html = "<p>Hi {$safeName},</p><p>We received a request to reset your Digicardo account password. Click the button below to choose a new password. This link will expire in 60 minutes.</p>";
-        $fullHtml = $this->renderLayout('Reset your Digicardo password', $html, $resetUrl, 'Reset Password');
-        $text = "Hi {$name},\n\nWe received a password reset request. Reset your password using the link below (valid for 60 minutes):\n{$resetUrl}\n\nDigicardo Team";
+        $html = "<p>Hi {$safeName},</p><p>We received a request to reset your Tapwo account password. Click the button below to choose a new password. This link will expire in 60 minutes.</p>";
+        $fullHtml = $this->renderLayout('Reset your Tapwo password', $html, $resetUrl, 'Reset Password');
+        $text = "Hi {$name},\n\nWe received a password reset request. Reset your password using the link below (valid for 60 minutes):\n{$resetUrl}\n\nTapwo Team";
 
-        return ['subject' => 'Reset your password — Digicardo', 'html' => $fullHtml, 'text' => $text];
+        return ['subject' => 'Reset your password — Tapwo', 'html' => $fullHtml, 'text' => $text];
     }
 
     /**
@@ -116,11 +116,11 @@ HTML;
     public function renderWelcome(string $name, string $dashboardUrl): array
     {
         $safeName = htmlspecialchars($name, ENT_QUOTES, 'UTF-8');
-        $html = "<p>Welcome to Digicardo, {$safeName}!</p><p>Your creator workspace is ready. You can now build your bio profile, customize your theme, link social channels, and share your links with the world.</p>";
-        $fullHtml = $this->renderLayout('Welcome to Digicardo ⚡', $html, $dashboardUrl, 'Go to Dashboard');
-        $text = "Welcome to Digicardo, {$name}!\n\nYour creator workspace is ready. Access your dashboard at:\n{$dashboardUrl}\n\nDigicardo Team";
+        $html = "<p>Welcome to Tapwo, {$safeName}!</p><p>Your creator workspace is ready. You can now build your bio profile, customize your theme, link social channels, and share your links with the world.</p>";
+        $fullHtml = $this->renderLayout('Welcome to Tapwo ⚡', $html, $dashboardUrl, 'Go to Dashboard');
+        $text = "Welcome to Tapwo, {$name}!\n\nYour creator workspace is ready. Access your dashboard at:\n{$dashboardUrl}\n\nTapwo Team";
 
-        return ['subject' => 'Welcome to Digicardo! ⚡', 'html' => $fullHtml, 'text' => $text];
+        return ['subject' => 'Welcome to Tapwo! ⚡', 'html' => $fullHtml, 'text' => $text];
     }
 
     /**
@@ -135,7 +135,7 @@ HTML;
 
         $html = <<<HTML
         <p>Hi {$safeOwner},</p>
-        <p>You received a new contact submission on your Digicardo profile from <strong>{$safeSender}</strong> ({$safeEmail}):</p>
+        <p>You received a new contact submission on your Tapwo profile from <strong>{$safeSender}</strong> ({$safeEmail}):</p>
         <div style="background-color: #0f172a; border-radius: 12px; padding: 16px; margin: 16px 0; border: 1px solid #334155; font-style: italic;">
             {$safeMsg}
         </div>
@@ -143,7 +143,7 @@ HTML;
         $fullHtml = $this->renderLayout('New contact form submission', $html, $dashboardUrl, 'View in Dashboard');
         $text = "Hi {$ownerName},\n\nYou received a new contact submission from {$senderName} ({$senderEmail}):\n\n{$message}\n\nView submissions: {$dashboardUrl}";
 
-        return ['subject' => "New message from {$senderName} — Digicardo", 'html' => $fullHtml, 'text' => $text];
+        return ['subject' => "New message from {$senderName} — Tapwo", 'html' => $fullHtml, 'text' => $text];
     }
 
     /**
@@ -153,11 +153,11 @@ HTML;
     {
         $safeName = htmlspecialchars($name, ENT_QUOTES, 'UTF-8');
         $safePlan = htmlspecialchars($planName, ENT_QUOTES, 'UTF-8');
-        $html = "<p>Hi {$safeName},</p><p>Your subscription to <strong>Digicardo {$safePlan}</strong> is now active! Enjoy unlimited blocks, custom domains, detailed analytics, and premium templates.</p>";
-        $fullHtml = $this->renderLayout("You are now on Digicardo {$safePlan} 🚀", $html, $billingUrl, 'Manage Subscription');
-        $text = "Hi {$name},\n\nYour subscription to Digicardo {$planName} is now active!\n\nManage billing: {$billingUrl}";
+        $html = "<p>Hi {$safeName},</p><p>Your subscription to <strong>Tapwo {$safePlan}</strong> is now active! Enjoy unlimited blocks, custom domains, detailed analytics, and premium templates.</p>";
+        $fullHtml = $this->renderLayout("You are now on Tapwo {$safePlan} 🚀", $html, $billingUrl, 'Manage Subscription');
+        $text = "Hi {$name},\n\nYour subscription to Tapwo {$planName} is now active!\n\nManage billing: {$billingUrl}";
 
-        return ['subject' => "Welcome to Digicardo {$planName}! 🚀", 'html' => $fullHtml, 'text' => $text];
+        return ['subject' => "Welcome to Tapwo {$planName}! 🚀", 'html' => $fullHtml, 'text' => $text];
     }
 
     /**
@@ -170,13 +170,13 @@ HTML;
         $safeDate = htmlspecialchars($gracePeriodEnds, ENT_QUOTES, 'UTF-8');
         $html = <<<HTML
         <p>Hi {$safeName},</p>
-        <p>We were unable to process the renewal payment for your <strong>Digicardo {$safePlan}</strong> subscription.</p>
+        <p>We were unable to process the renewal payment for your <strong>Tapwo {$safePlan}</strong> subscription.</p>
         <p>Your subscription features will remain active during your grace period until <strong>{$safeDate}</strong>. Please update your payment method to prevent interruption.</p>
 HTML;
         $fullHtml = $this->renderLayout('Payment Failed — Action Required', $html, $billingUrl, 'Update Payment Method');
-        $text = "Hi {$name},\n\nWe could not process your payment for Digicardo {$planName}. Your grace period is active until {$gracePeriodEnds}. Please update billing at: {$billingUrl}";
+        $text = "Hi {$name},\n\nWe could not process your payment for Tapwo {$planName}. Your grace period is active until {$gracePeriodEnds}. Please update billing at: {$billingUrl}";
 
-        return ['subject' => 'Action Required: Payment failed for Digicardo subscription', 'html' => $fullHtml, 'text' => $text];
+        return ['subject' => 'Action Required: Payment failed for Tapwo subscription', 'html' => $fullHtml, 'text' => $text];
     }
 
     /**
@@ -189,13 +189,13 @@ HTML;
         $safeDate = htmlspecialchars($periodEnds, ENT_QUOTES, 'UTF-8');
         $html = <<<HTML
         <p>Hi {$safeName},</p>
-        <p>Your <strong>Digicardo {$safePlan}</strong> subscription has been scheduled for cancellation. You will continue to have access to all {$safePlan} features until <strong>{$safeDate}</strong>.</p>
+        <p>Your <strong>Tapwo {$safePlan}</strong> subscription has been scheduled for cancellation. You will continue to have access to all {$safePlan} features until <strong>{$safeDate}</strong>.</p>
         <p>You can resume your subscription at any time with one click before your period ends.</p>
 HTML;
         $fullHtml = $this->renderLayout('Subscription Cancellation Scheduled', $html, $billingUrl, 'Resume Subscription');
-        $text = "Hi {$name},\n\nYour Digicardo {$planName} subscription cancellation is scheduled for {$periodEnds}. You can resume anytime at: {$billingUrl}";
+        $text = "Hi {$name},\n\nYour Tapwo {$planName} subscription cancellation is scheduled for {$periodEnds}. You can resume anytime at: {$billingUrl}";
 
-        return ['subject' => "Digicardo {$planName} Cancellation Scheduled", 'html' => $fullHtml, 'text' => $text];
+        return ['subject' => "Tapwo {$planName} Cancellation Scheduled", 'html' => $fullHtml, 'text' => $text];
     }
 
     /**
@@ -205,11 +205,11 @@ HTML;
     {
         $safeName = htmlspecialchars($name, ENT_QUOTES, 'UTF-8');
         $safePlan = htmlspecialchars($planName, ENT_QUOTES, 'UTF-8');
-        $html = "<p>Hi {$safeName},</p><p>Your <strong>Digicardo {$safePlan}</strong> subscription has been resumed successfully. Your auto-renewal is active.</p>";
+        $html = "<p>Hi {$safeName},</p><p>Your <strong>Tapwo {$safePlan}</strong> subscription has been resumed successfully. Your auto-renewal is active.</p>";
         $fullHtml = $this->renderLayout('Subscription Resumed', $html, $billingUrl, 'Manage Subscription');
-        $text = "Hi {$name},\n\nYour Digicardo {$planName} subscription has been resumed successfully!\n\n{$billingUrl}";
+        $text = "Hi {$name},\n\nYour Tapwo {$planName} subscription has been resumed successfully!\n\n{$billingUrl}";
 
-        return ['subject' => "Digicardo {$planName} Resumed", 'html' => $fullHtml, 'text' => $text];
+        return ['subject' => "Tapwo {$planName} Resumed", 'html' => $fullHtml, 'text' => $text];
     }
 
     /**
@@ -223,7 +223,7 @@ HTML;
         $fullHtml = $this->renderLayout('Domain Successfully Verified 🌐', $html, $domainsUrl, 'View Domains');
         $text = "Hi {$name},\n\nYour custom domain {$domainName} is verified and active!\n\nView domains: {$domainsUrl}";
 
-        return ['subject' => "Domain Verified: {$domainName} — Digicardo", 'html' => $fullHtml, 'text' => $text];
+        return ['subject' => "Domain Verified: {$domainName} — Tapwo", 'html' => $fullHtml, 'text' => $text];
     }
 
     /**

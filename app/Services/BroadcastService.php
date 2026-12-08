@@ -116,7 +116,7 @@ class BroadcastService
         }
 
         $type = $scope === 'agent' ? NotificationType::AgentMessage : NotificationType::AdminMessage;
-        $senderName = $scope === 'agent' ? ($sender->name ?: 'Your agent') : 'Digicardo team';
+        $senderName = $scope === 'agent' ? ($sender->name ?: 'Your agent') : 'Tapwo team';
         $meta = array_filter([
             'agent_id' => $audience === 'agent_customers' ? $agentId : null,
             'user_ids' => $audience === 'selected' ? $userIds : null,
@@ -200,7 +200,7 @@ class BroadcastService
             $actionUrl,
             $actionUrl ? 'Open' : null,
         );
-        $text = "{$title}\n\n{$body}" . ($actionUrl ? "\n\n{$actionUrl}" : '') . "\n\nDigicardo";
+        $text = "{$title}\n\n{$body}" . ($actionUrl ? "\n\n{$actionUrl}" : '') . "\n\nTapwo";
 
         foreach ($users as $user) {
             $prefs = $user->notificationPreferences;
@@ -209,7 +209,7 @@ class BroadcastService
             }
             $delivery = $this->deliveryService->createDelivery(
                 recipient: $user->email,
-                subject: $title . ' — Digicardo',
+                subject: $title . ' — Tapwo',
                 type: $type->value,
                 provider: config('mail.default', 'default'),
                 userId: $user->id,

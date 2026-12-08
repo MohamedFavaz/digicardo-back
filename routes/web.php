@@ -7,14 +7,14 @@ use Illuminate\Support\Facades\Route;
 | Web Routes
 |--------------------------------------------------------------------------
 |
-| In the Digicardo architecture, Laravel acts purely as a stateless/session-based
+| In the Tapwo architecture, Laravel acts purely as a stateless/session-based
 | JSON API backend. Web routes return a safe default message for root requests.
 |
 */
 
 Route::get('/', function () {
     return response()->json([
-        'name' => config('app.name', 'Digicardo API'),
+        'name' => config('app.name', 'Tapwo API'),
         'version' => 'v1',
         'status' => 'online',
     ]);

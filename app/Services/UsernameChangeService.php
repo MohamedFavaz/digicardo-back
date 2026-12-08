@@ -30,7 +30,7 @@ class UsernameChangeService
             return 'Use 3–30 lowercase letters, numbers, hyphens or underscores, starting with a letter or number.';
         }
         if (UsernameService::isReserved($clean)) {
-            return 'This name is reserved for a Digicardo page. Please choose another.';
+            return 'This name is reserved for a Tapwo page. Please choose another.';
         }
         $taken = Profile::withTrashed()->where('username', $clean)
             ->when($profile, fn ($q) => $q->where('id', '!=', $profile->id))

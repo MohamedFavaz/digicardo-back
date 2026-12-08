@@ -23,7 +23,7 @@ class InternalDomainResolutionController extends Controller
 
     /**
      * Internal server-to-server resolution endpoint for Next.js / OpenNext / Cloudflare edge workers.
-     * Resolves incoming Host header to Digicardo profile credentials.
+     * Resolves incoming Host header to Tapwo profile credentials.
      *
      * Protected by internal service secret.
      */

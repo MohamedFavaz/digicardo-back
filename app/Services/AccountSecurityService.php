@@ -158,7 +158,7 @@ class AccountSecurityService
                 type: NotificationType::SystemAlert,
                 category: NotificationCategory::Security,
                 title: 'Password Changed Successfully',
-                body: 'Your Digicardo account password was changed. All other device sessions were automatically signed out.',
+                body: 'Your Tapwo account password was changed. All other device sessions were automatically signed out.',
                 data: ['changed_at' => now()->toIso8601String()],
                 sendEmail: true
             );
@@ -226,7 +226,7 @@ class AccountSecurityService
                         type: NotificationType::SystemAlert,
                         category: NotificationCategory::Security,
                         title: 'Account Email Updated',
-                        body: "Your Digicardo email address was changed to {$user->email}. Please check your inbox to verify your new email.",
+                        body: "Your Tapwo email address was changed to {$user->email}. Please check your inbox to verify your new email.",
                         data: ['new_email' => $user->email],
                         sendEmail: true
                     );
@@ -293,7 +293,7 @@ class AccountSecurityService
                 type: NotificationType::SystemAlert,
                 category: NotificationCategory::Security,
                 title: 'Account Deleted',
-                body: 'Your Digicardo account and all associated profile data have been permanently scheduled for deletion.',
+                body: 'Your Tapwo account and all associated profile data have been permanently scheduled for deletion.',
                 data: ['deleted_at' => now()->toIso8601String()],
                 sendEmail: true
             );

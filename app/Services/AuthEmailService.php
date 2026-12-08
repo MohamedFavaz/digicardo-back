@@ -30,7 +30,7 @@ class AuthEmailService
             return;
         }
 
-        $appUrl = rtrim(config('app.frontend_url', config('app.url', 'https://Digicardo.app')), '/');
+        $appUrl = rtrim(config('app.frontend_url', config('app.url', 'https://tapwo.in')), '/');
 
         // Generate signed URL parameters (valid for 60 minutes)
         $expires = now()->addMinutes(60)->timestamp;
@@ -46,7 +46,7 @@ class AuthEmailService
             type: NotificationType::EmailVerification,
             category: NotificationCategory::Security,
             title: 'Verify your email address',
-            body: 'Please verify your email address to confirm your Digicardo account.',
+            body: 'Please verify your email address to confirm your Tapwo account.',
             data: ['email' => $user->email],
             sendEmail: true,
             customSubject: $template['subject'],
@@ -118,7 +118,7 @@ class AuthEmailService
             ]
         );
 
-        $appUrl = rtrim(config('app.frontend_url', config('app.url', 'https://Digicardo.app')), '/');
+        $appUrl = rtrim(config('app.frontend_url', config('app.url', 'https://tapwo.in')), '/');
         $resetUrl = "{$appUrl}/reset-password?token={$rawToken}&email=" . urlencode($normalizedEmail);
 
         $template = $this->templateService->renderPasswordReset($user->name ?: $user->email, $resetUrl);
@@ -206,7 +206,7 @@ class AuthEmailService
             type: NotificationType::SystemAlert,
             category: NotificationCategory::Security,
             title: 'Password Successfully Reset',
-            body: 'Your Digicardo account password was reset using a recovery link. All active device sessions have been revoked.',
+            body: 'Your Tapwo account password was reset using a recovery link. All active device sessions have been revoked.',
             data: ['changed_at' => now()->toIso8601String()],
             sendEmail: true
         );
@@ -223,7 +223,7 @@ class AuthEmailService
      */
     public function sendWelcomeNotification(User $user): void
     {
-        $appUrl = rtrim(config('app.frontend_url', config('app.url', 'https://Digicardo.app')), '/');
+        $appUrl = rtrim(config('app.frontend_url', config('app.url', 'https://tapwo.in')), '/');
         $dashboardUrl = "{$appUrl}/dashboard";
 
         $template = $this->templateService->renderWelcome($user->name ?: $user->email, $dashboardUrl);
@@ -232,7 +232,7 @@ class AuthEmailService
             user: $user,
             type: NotificationType::Welcome,
             category: NotificationCategory::System,
-            title: 'Welcome to Digicardo! ⚡',
+            title: 'Welcome to Tapwo! ⚡',
             body: 'Your workspace is ready. Customize your profile, add blocks, and share your links.',
             data: ['user_id' => $user->id],
             sendEmail: true,

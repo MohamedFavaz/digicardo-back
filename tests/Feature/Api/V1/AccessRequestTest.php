@@ -38,7 +38,7 @@ class AccessRequestTest extends TestCase
             // Case and spaces don't get around it.
             $this->submit(['email' => "  TAKEN{$i}@Example.test ", 'desired_username' => "free{$i}"])
                 ->assertStatus(422)
-                ->assertJsonPath('error.details.email.0', 'This email already has a Digicardo account. Please sign in instead, or use a different email.');
+                ->assertJsonPath('error.details.email.0', 'This email already has a Tapwo account. Please sign in instead, or use a different email.');
         }
         $this->assertSame(0, AccessRequest::count());
     }

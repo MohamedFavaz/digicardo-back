@@ -62,7 +62,7 @@ class ProfileDomain extends Model
      */
     public function getVerificationHost(): string
     {
-        return "_Digicardo-verify.{$this->normalized_domain}";
+        return "_tapwo-verify.{$this->normalized_domain}";
     }
 
     /**
@@ -70,6 +70,6 @@ class ProfileDomain extends Model
      */
     public function getVerificationValue(): string
     {
-        return "Digicardo-verification={$this->verification_token}";
+        return "tapwo-verification={$this->verification_token}";
     }
 }

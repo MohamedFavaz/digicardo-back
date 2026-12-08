@@ -15,7 +15,7 @@ Artisan::command('inspire', function () {
 Artisan::command('admin:reset {password=AdminPass123!}', function ($password) {
     $user = User::firstOrCreate(
         ['email' => 'admin@Digicardo.app'],
-        ['name' => 'Digicardo Admin', 'role' => 'admin']
+        ['name' => 'Tapwo Admin', 'role' => 'admin']
     );
     $user->password = Hash::make($password);
     $user->save();

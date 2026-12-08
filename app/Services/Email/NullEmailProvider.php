@@ -43,7 +43,7 @@ class NullEmailProvider implements EmailProviderInterface
 
     public function sendTemplate(string $to, string $template, array $data = []): string
     {
-        $subject = $data['subject'] ?? 'Digicardo Notification';
+        $subject = $data['subject'] ?? 'Tapwo Notification';
         $body = "Template: {$template}\n" . json_encode($data);
 
         return $this->send($to, $subject, "<pre>{$body}</pre>", $body);

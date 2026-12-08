@@ -62,7 +62,7 @@ class ProfileDomainTest extends TestCase
                     'is_primary' => false,
                     'verification_instructions' => [
                         'record_type' => 'TXT',
-                        'host' => '_Digicardo-verify.my-brand.com',
+                        'host' => '_tapwo-verify.my-brand.com',
                     ],
                 ],
             ]);
@@ -153,7 +153,7 @@ class ProfileDomainTest extends TestCase
     {
         $response = $this->actingAs($this->user)
             ->postJson('/api/v1/profile/domains', [
-                'domain' => 'Digicardo.app',
+                'domain' => 'tapwo.in',
             ]);
 
         $response->assertStatus(422);
@@ -232,7 +232,7 @@ class ProfileDomainTest extends TestCase
         $mockVerifier = $this->createMock(DnsVerificationServiceInterface::class);
         $mockVerifier->expects($this->once())
             ->method('verifyToken')
-            ->with('_Digicardo-verify.verified-flow.com', 'secure-token-abc')
+            ->with('_tapwo-verify.verified-flow.com', 'secure-token-abc')
             ->willReturn(true);
 
         $this->app->instance(DnsVerificationServiceInterface::class, $mockVerifier);

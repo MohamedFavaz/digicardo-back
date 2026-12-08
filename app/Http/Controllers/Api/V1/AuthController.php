@@ -29,7 +29,7 @@ class AuthController extends Controller
         if (!config('app.allow_public_registration', true)) {
             return $this->errorResponse(
                 'PUBLIC_REGISTRATION_DISABLED',
-                'Public registration is disabled. Digicardo accounts are provisioned exclusively by platform administrators.',
+                'Public registration is disabled. Tapwo accounts are provisioned exclusively by platform administrators.',
                 null,
                 Response::HTTP_FORBIDDEN
             );

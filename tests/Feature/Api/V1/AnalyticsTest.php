@@ -50,7 +50,7 @@ class AnalyticsTest extends TestCase
         $response = $this->postJson(route('api.v1.analytics.events'), [
             'profile_id' => $this->profile->id,
             'event_type' => 'profile_view',
-            'referrer' => 'https://www.google.com/search?q=Digicardo',
+            'referrer' => 'https://www.google.com/search?q=Tapwo',
             'occurred_at' => Carbon::now()->toIso8601String(),
         ]);
 

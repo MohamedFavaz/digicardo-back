@@ -20,7 +20,7 @@ class NotificationTest extends TestCase
         $otherUser = User::factory()->create();
 
         $service = app(NotificationService::class);
-        $service->createForUser($user, NotificationType::Welcome, NotificationCategory::System, 'Welcome', 'Welcome to Digicardo');
+        $service->createForUser($user, NotificationType::Welcome, NotificationCategory::System, 'Welcome', 'Welcome to Tapwo');
         $service->createForUser($user, NotificationType::ContactReceived, NotificationCategory::Contact, 'Contact Msg', 'New message');
         $service->createForUser($otherUser, NotificationType::Welcome, NotificationCategory::System, 'Other Welcome', 'Welcome other user');
 

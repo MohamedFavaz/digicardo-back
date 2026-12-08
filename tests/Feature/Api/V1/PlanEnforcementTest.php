@@ -236,7 +236,7 @@ class PlanEnforcementTest extends TestCase
             ->assertJsonPath('data.template_id', 'vcard');
     }
 
-    /** PLATFORM POLICY: any user may hide the Digicardo badge. */
+    /** PLATFORM POLICY: any user may hide the Tapwo badge. */
     public function test_any_user_can_hide_branding_under_platform_policy(): void
     {
         // Free user

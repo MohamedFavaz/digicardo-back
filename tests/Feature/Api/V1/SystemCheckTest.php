@@ -9,7 +9,7 @@ class SystemCheckTest extends TestCase
     public function test_system_check_command_runs_successfully(): void
     {
         $this->artisan('system:check')
-            ->expectsOutputToContain('Digicardo — System & Production Readiness Check')
+            ->expectsOutputToContain('Tapwo — System & Production Readiness Check')
             ->expectsOutputToContain('[PASS] Application Configuration')
             ->assertExitCode(0);
     }

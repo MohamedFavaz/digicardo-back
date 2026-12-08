@@ -42,7 +42,7 @@ class SubscriptionLifecycleService
         $user = $subscription->user;
         if ($user) {
             try {
-                $appUrl = rtrim(config('app.frontend_url', config('app.url', 'https://Digicardo.app')), '/');
+                $appUrl = rtrim(config('app.frontend_url', config('app.url', 'https://tapwo.in')), '/');
                 $billingUrl = "{$appUrl}/dashboard/billing";
                 $planName = $subscription->plan?->name ?? 'Pro';
 
@@ -50,8 +50,8 @@ class SubscriptionLifecycleService
                     user: $user,
                     type: \App\Enums\NotificationType::SubscriptionRenewed,
                     category: \App\Enums\NotificationCategory::Subscription,
-                    title: "Payment Succeeded — Digicardo {$planName}",
-                    body: "Your payment for Digicardo {$planName} was processed successfully. Thank you for your continued support!",
+                    title: "Payment Succeeded — Tapwo {$planName}",
+                    body: "Your payment for Tapwo {$planName} was processed successfully. Thank you for your continued support!",
                     data: ['subscription_id' => $subscription->id],
                     sendEmail: true
                 );
@@ -93,7 +93,7 @@ class SubscriptionLifecycleService
         $user = $subscription->user;
         if ($user) {
             try {
-                $appUrl = rtrim(config('app.frontend_url', config('app.url', 'https://Digicardo.app')), '/');
+                $appUrl = rtrim(config('app.frontend_url', config('app.url', 'https://tapwo.in')), '/');
                 $billingUrl = "{$appUrl}/dashboard/billing";
                 $planName = $subscription->plan?->name ?? 'Pro';
                 $template = $this->templateService->renderPaymentFailed(
@@ -108,7 +108,7 @@ class SubscriptionLifecycleService
                     type: \App\Enums\NotificationType::SubscriptionPaymentFailed,
                     category: \App\Enums\NotificationCategory::Subscription,
                     title: "Payment Failed — Action Required",
-                    body: "We were unable to renew your Digicardo {$planName} subscription. Your grace period is active until {$gracePeriodEnd->toFormattedDateString()}.",
+                    body: "We were unable to renew your Tapwo {$planName} subscription. Your grace period is active until {$gracePeriodEnd->toFormattedDateString()}.",
                     data: ['subscription_id' => $subscription->id, 'grace_period_ends_at' => $gracePeriodEnd->toIso8601String()],
                     sendEmail: true,
                     customSubject: $template['subject'],
@@ -155,7 +155,7 @@ class SubscriptionLifecycleService
         $user = $subscription->user;
         if ($user) {
             try {
-                $appUrl = rtrim(config('app.frontend_url', config('app.url', 'https://Digicardo.app')), '/');
+                $appUrl = rtrim(config('app.frontend_url', config('app.url', 'https://tapwo.in')), '/');
                 $billingUrl = "{$appUrl}/dashboard/billing";
                 $planName = $subscription->plan?->name ?? 'Pro';
                 $periodEnd = $subscription->current_period_end ? $subscription->current_period_end->toFormattedDateString() : 'period end';
@@ -171,7 +171,7 @@ class SubscriptionLifecycleService
                     type: \App\Enums\NotificationType::SubscriptionCancelled,
                     category: \App\Enums\NotificationCategory::Subscription,
                     title: "Subscription Cancellation Scheduled",
-                    body: "Your Digicardo {$planName} subscription cancellation is scheduled for {$periodEnd}. You can resume anytime.",
+                    body: "Your Tapwo {$planName} subscription cancellation is scheduled for {$periodEnd}. You can resume anytime.",
                     data: ['subscription_id' => $subscription->id],
                     sendEmail: true,
                     customSubject: $template['subject'],

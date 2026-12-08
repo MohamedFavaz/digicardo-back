@@ -37,7 +37,7 @@ class SystemCheckCommand extends Command
 
         if (!$this->option('json')) {
             $this->info('====================================================');
-            $this->info('  Digicardo — System & Production Readiness Check   ');
+            $this->info('  Tapwo — System & Production Readiness Check   ');
             $this->info('====================================================');
             $this->line(' Environment: <fg=cyan>' . app()->environment() . '</>' . ($isStrict ? ' <fg=yellow>(Strict Mode Enforced)</>' : ''));
             $this->newLine();

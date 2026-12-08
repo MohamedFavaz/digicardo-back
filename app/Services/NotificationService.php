@@ -63,9 +63,9 @@ class NotificationService
 
         // 2. Determine if email delivery is permitted based on user preferences
         if ($sendEmail && $this->shouldSendEmail($prefs, $category)) {
-            $subject = $customSubject ?: $title . ' — Digicardo';
+            $subject = $customSubject ?: $title . ' — Tapwo';
             $html = $emailHtml ?: $this->templateService->renderLayout($title, "<p>{$body}</p>");
-            $text = $emailText ?: "{$title}\n\n{$body}\n\nDigicardo";
+            $text = $emailText ?: "{$title}\n\n{$body}\n\nTapwo";
 
             $delivery = $this->deliveryService->createDelivery(
                 recipient: $user->email,

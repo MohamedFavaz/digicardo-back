@@ -2,7 +2,7 @@
 
 return [
 
-    'name' => env('APP_NAME', 'Digicardo'),
+    'name' => env('APP_NAME', 'Tapwo'),
 
     'env' => env('APP_ENV', 'production'),
 

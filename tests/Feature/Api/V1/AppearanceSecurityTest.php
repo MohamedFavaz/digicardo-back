@@ -173,7 +173,7 @@ class AppearanceSecurityTest extends TestCase
 
     public function test_system_domains_cannot_be_claimed_in_any_case(): void
     {
-        foreach (['digicardo.in', 'WWW.Digicardo.in', 'Digicardo.app', 'api.digicardo.app'] as $domain) {
+        foreach (['tapwo.in', 'www.tapwo.in', 'tapwo.in', 'api.tapwo.in'] as $domain) {
             $this->actingAs($this->user)
                 ->postJson('/api/v1/profile/domains', ['domain' => $domain])
                 ->assertStatus(422);

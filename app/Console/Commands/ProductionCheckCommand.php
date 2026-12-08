@@ -18,7 +18,7 @@ class ProductionCheckCommand extends Command
      *
      * @var string
      */
-    protected $signature = 'Digicardo:production-check {--json : Output report as JSON}';
+    protected $signature = 'Tapwo:production-check {--json : Output report as JSON}';
 
     /**
      * The console command description.
@@ -33,7 +33,7 @@ class ProductionCheckCommand extends Command
     public function handle(): int
     {
         $this->info('====================================================');
-        $this->info('  Digicardo — Production Readiness Check');
+        $this->info('  Tapwo — Production Readiness Check');
         $this->info('====================================================');
         $this->newLine();
 

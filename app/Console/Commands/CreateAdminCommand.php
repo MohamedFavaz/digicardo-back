@@ -40,7 +40,7 @@ class CreateAdminCommand extends Command
             return 1;
         }
 
-        $name = $this->option('name') ?: 'Digicardo Admin';
+        $name = $this->option('name') ?: 'Tapwo Admin';
 
         $user = User::where('email', $email)->first();
 

@@ -25,7 +25,7 @@ use Illuminate\Validation\ValidationException;
  */
 class AgentSiteService
 {
-    private const RESERVED_SLUGS = ['admin', 'agent', 'agents', 'franchise', 'franchises', 'api', 'partner', 'partners', 'login', 'dashboard', 'digicardo', 'www', 'new', 'edit', 'settings'];
+    private const RESERVED_SLUGS = ['admin', 'agent', 'agents', 'franchise', 'franchises', 'api', 'partner', 'partners', 'login', 'dashboard', 'digicardo', 'tapwo', 'www', 'new', 'edit', 'settings'];
 
     public function __construct(
         private readonly DomainService $domains,
@@ -210,7 +210,7 @@ class AgentSiteService
         }) ?: null;
     }
 
-    /** Agent brand shown on cards instead of "Made with Digicardo". @return array{name: string, url: string}|null */
+    /** Agent brand shown on cards instead of "Made with Tapwo". @return array{name: string, url: string}|null */
     public function brandForUser(?User $owner): ?array
     {
         if (! $owner || ! $owner->agent_id) {

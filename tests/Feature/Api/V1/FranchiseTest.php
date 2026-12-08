@@ -113,7 +113,7 @@ class FranchiseTest extends TestCase
         $this->assertSame(2, $staff['anu@kochi.test']['cards']);
         $this->assertEquals(79.9, $staff['biju@kochi.test']['balance']);
 
-        // Owner earnings: 4 cards × ₹799 collected (one without an amount) − staff commission − ₹300 per card to Digicardo.
+        // Owner earnings: 4 cards × ₹799 collected (one without an amount) − staff commission − ₹300 per card to Tapwo.
         $earn = $this->as($owner)->getJson('/api/v1/franchise/dashboard')->json('data.earnings');
         $this->assertEquals([2397, 279.9, 1200, 917.1], [$earn['collected'], $earn['staff_commission'], $earn['digicardo_cost'], $earn['net']]);
 
@@ -698,7 +698,7 @@ class FranchiseTest extends TestCase
         $this->as($owner)->postJson("/api/v1/franchise/cards/{$own}/renew", ['validity_plan_id' => $year->id])->assertOk();
         $earn = $this->as($owner)->getJson('/api/v1/franchise/dashboard')->json('data.earnings');
         $renewals = 500 + (float) $year->price;
-        // Collected 1700 + renewals − ₹200 commission − 2 × ₹300 per card to Digicardo.
+        // Collected 1700 + renewals − ₹200 commission − 2 × ₹300 per card to Tapwo.
         $this->assertEquals([1700, $renewals, 200, 600, 1700 + $renewals - 200 - 600], [$earn['collected'], $earn['renewals'], $earn['staff_commission'], $earn['digicardo_cost'], $earn['net']]);
         $this->assertEquals(1700 + $renewals, $this->as($owner)->getJson('/api/v1/franchise/analytics')->assertOk()->json('data.totals.sales'));
 

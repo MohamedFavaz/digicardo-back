@@ -60,7 +60,7 @@ class ContactSubmissionService
         $user = $profile->user;
         if ($user) {
             try {
-                $appUrl = rtrim(config('app.frontend_url', config('app.url', 'https://Digicardo.app')), '/');
+                $appUrl = rtrim(config('app.frontend_url', config('app.url', 'https://tapwo.in')), '/');
                 $dashboardUrl = "{$appUrl}/dashboard";
                 $template = $this->templateService->renderContactReceived(
                     $user->name ?: $user->email,

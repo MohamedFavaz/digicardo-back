@@ -44,7 +44,7 @@ class SubscriptionSyncService
         }
 
         if (!$user) {
-            throw new \RuntimeException("Unable to associate subscription [{$data->providerSubscriptionId}] with a Digicardo user.");
+            throw new \RuntimeException("Unable to associate subscription [{$data->providerSubscriptionId}] with a Tapwo user.");
         }
 
         // 4. Out-of-order event protection:

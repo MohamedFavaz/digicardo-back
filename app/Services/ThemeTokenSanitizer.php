@@ -81,7 +81,7 @@ class ThemeTokenSanitizer
             }
         }
 
-        // Read by PublicProfileResource to hide the "Made with Digicardo" badge.
+        // Read by PublicProfileResource to hide the "Made with Tapwo" badge.
         if (array_key_exists('hide_branding', $tokens)) {
             $clean['hide_branding'] = (bool) $tokens['hide_branding'];
         }

@@ -50,7 +50,7 @@ class DnsVerificationService implements DnsVerificationServiceInterface
      */
     public function verifyToken(string $hostname, string $expectedToken): bool
     {
-        $expectedValue = "Digicardo-verification={$expectedToken}";
+        $expectedValue = "tapwo-verification={$expectedToken}";
         $records = $this->getTxtRecords($hostname);
 
         foreach ($records as $record) {

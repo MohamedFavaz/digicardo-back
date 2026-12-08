@@ -75,7 +75,7 @@ class UsernameService
     {
         return function (string $attribute, mixed $value, \Closure $fail): void {
             if (is_string($value) && self::isReserved($value)) {
-                $fail('This name is reserved for a Digicardo page. Please choose another.');
+                $fail('This name is reserved for a Tapwo page. Please choose another.');
             }
         };
     }

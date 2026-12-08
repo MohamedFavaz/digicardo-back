@@ -45,7 +45,7 @@ class AccessRequestController extends Controller
         // An email that already has an account (card owner, agent or admin) can't request another one.
         if (\App\Models\User::withTrashed()->whereRaw('LOWER(email) = ?', [$email])->exists()) {
             throw \Illuminate\Validation\ValidationException::withMessages([
-                'email' => 'This email already has a Digicardo account. Please sign in instead, or use a different email.',
+                'email' => 'This email already has a Tapwo account. Please sign in instead, or use a different email.',
             ]);
         }
 

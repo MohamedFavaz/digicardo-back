@@ -49,7 +49,7 @@ class PublicProfileResource extends JsonResource
             'indexable' => (bool) $this->indexable,
             'primary_custom_domain' => $this->primaryDomain?->normalized_domain,
             // Cards made by an agent: the agent's domain (card lives at https://{agent_domain}/{username})
-            // and brand (shown instead of "Made with Digicardo").
+            // and brand (shown instead of "Made with Tapwo").
             'agent_domain' => app(\App\Services\AgentSiteService::class)->activeDomainForUser($user),
             'agent_brand' => app(\App\Services\AgentSiteService::class)->brandForUser($user),
             'show_branding' => $showBranding,

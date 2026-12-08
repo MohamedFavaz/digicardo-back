@@ -22,6 +22,7 @@ class DomainService
     private const SYSTEM_DOMAINS = [
         // Lowercase: compared against normalized (lowercased) input. Subdomains
         // (www., app., api., …) are blocked by the suffix check.
+        'tapwo.in',
         'digicardo.app',
         'digicardo.in',
         'localhost',
@@ -131,7 +132,7 @@ class DomainService
             ]);
         }
 
-        // 8. Reject Digicardo system domains
+        // 8. Reject Tapwo system domains
         foreach ($this->systemDomains() as $sysDomain) {
             if ($domain === $sysDomain || str_ends_with($domain, '.' . $sysDomain)) {
                 throw ValidationException::withMessages([
@@ -253,7 +254,7 @@ class DomainService
                 try {
                     $notifSvc = $this->notificationService ?? app(NotificationService::class);
                     $tmplSvc = $this->templateService ?? app(\App\Services\Email\EmailTemplateService::class);
-                    $appUrl = rtrim(config('app.frontend_url', config('app.url', 'https://Digicardo.app')), '/');
+                    $appUrl = rtrim(config('app.frontend_url', config('app.url', 'https://tapwo.in')), '/');
                     $domainsUrl = "{$appUrl}/dashboard/domains";
                     $tmpl = $tmplSvc->renderDomainVerified($user->name ?: $user->email, $domain->domain, $domainsUrl);
 
@@ -276,7 +277,7 @@ class DomainService
         } else {
             $domain->update([
                 'status' => DomainStatus::Failed,
-                'failure_reason' => "DNS TXT record not found at {$recordHost}. Please ensure the TXT record contains 'Digicardo-verification={$expectedToken}' and DNS has propagated.",
+                'failure_reason' => "DNS TXT record not found at {$recordHost}. Please ensure the TXT record contains 'tapwo-verification={$expectedToken}' and DNS has propagated.",
             ]);
 
             // Dispatch domain failed notification
@@ -285,7 +286,7 @@ class DomainService
                 try {
                     $notifSvc = $this->notificationService ?? app(NotificationService::class);
                     $tmplSvc = $this->templateService ?? app(\App\Services\Email\EmailTemplateService::class);
-                    $appUrl = rtrim(config('app.frontend_url', config('app.url', 'https://Digicardo.app')), '/');
+                    $appUrl = rtrim(config('app.frontend_url', config('app.url', 'https://tapwo.in')), '/');
                     $domainsUrl = "{$appUrl}/dashboard/domains";
                     $tmpl = $tmplSvc->renderDomainFailed($user->name ?: $user->email, $domain->domain, $domainsUrl);
 

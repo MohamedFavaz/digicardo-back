@@ -35,6 +35,6 @@ return [
 
     ],
 
-    'prefix' => env('CACHE_PREFIX', Str::slug(env('APP_NAME', 'Digicardo'), '_') . '_cache_'),
+    'prefix' => env('CACHE_PREFIX', Str::slug(env('APP_NAME', 'Tapwo'), '_') . '_cache_'),
 
 ];
