@@ -200,7 +200,15 @@ class AgentService
      */
     public function deleteAgent(User $agent): void
     {
+        $ownUsernames = \App\Models\Profile::where('user_id', $agent->id)->pluck('username')->filter()->all();
+
         DB::transaction(function () use ($agent) {
+            // Customers keep their live cards: they move to the admin (Admin Direct Cards).
+            User::where('role', UserRole::User->value)->where('agent_id', $agent->id)->update(['agent_id' => null]);
+
+            // The agent's own profile goes with the account (soft deletes are cascaded in app code).
+            \App\Models\Profile::where('user_id', $agent->id)->get()->each(fn ($profile) => $profile->delete());
+
             // Soft-delete agent's cards
             $agent->agentCards()->each(function (AgentCard $card) {
                 $card->delete();
@@ -222,6 +230,14 @@ class AgentService
             // Soft-delete the agent user
             $agent->delete();
         });
+
+        foreach ($ownUsernames as $username) {
+            try {
+                app(\App\Services\PublicProfileCacheService::class)->invalidateProfile($username);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning("[AgentService] Profile cache invalidation error: {$e->getMessage()}");
+            }
+        }
     }
 
     /**
