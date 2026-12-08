@@ -723,4 +723,54 @@ class FranchiseTest extends TestCase
         $this->assertEquals((float) $plan->price, (float) $sale->amount);
         $this->assertStringContainsString('renewal', $sale->plan_label);
     }
+
+    public function test_removed_staff_stay_listed_until_their_cash_is_settled(): void
+    {
+        $owner = $this->makeFranchise();
+        $anu = $this->addStaff($owner, 'anu@kochi.test', 'fixed', 200);
+        $this->makeCard($anu, 'anu-shop', 1000); // ₹800 to hand over
+
+        $this->as($owner)->deleteJson("/api/v1/franchise/staff/{$anu->id}")->assertOk();
+        $row = collect($this->as($owner)->getJson('/api/v1/franchise/staff')->assertOk()->json('data'))->firstWhere('id', $anu->id);
+        $this->assertNotNull($row);
+        $this->assertTrue($row['removed']);
+        $this->assertSame('anu@kochi.test', $row['email']);
+        $this->assertEquals(800, $row['cash_due']);
+        $this->assertEquals(800, $this->as($owner)->getJson('/api/v1/franchise/dashboard')->json('data.cash_with_staff'));
+
+        // The owner can still record the cash she brings back; once settled she drops off the list.
+        $this->as($owner)->postJson('/api/v1/franchise/handovers', ['staff_id' => $anu->id, 'amount' => 800])->assertCreated();
+        $this->assertNull(collect($this->as($owner)->getJson('/api/v1/franchise/staff')->json('data'))->firstWhere('id', $anu->id));
+        // A removed login cannot be opened or edited.
+        $this->as($owner)->postJson("/api/v1/franchise/staff/{$anu->id}/impersonate")->assertNotFound();
+    }
+
+    public function test_admin_records_what_a_franchise_has_paid(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin, 'status' => UserStatus::Active]);
+        $feeId = $this->as($admin)->postJson('/api/v1/admin/franchises', [
+            'name' => 'Fee Franchise', 'email' => 'fee@fr.test', 'password' => 'Password123!', 'card_limit' => 10, 'franchise_fee' => 50000,
+        ])->assertCreated()->json('data.id');
+        $perCard = $this->makeFranchise(); // ₹300 per card
+        $this->makeCard($perCard, 'pc-one');
+        $this->makeCard($perCard, 'pc-two');
+
+        $this->as($admin)->postJson("/api/v1/admin/franchises/{$feeId}/payments", ['amount' => 20000, 'method' => 'UPI'])->assertCreated()
+            ->assertJsonPath('data.summary.due', 30000);
+        $this->as($admin)->getJson("/api/v1/admin/franchises/{$perCard->id}")->assertOk()
+            ->assertJsonPath('data.billing.billed', 600)->assertJsonPath('data.billing.due', 600);
+        $pid = $this->as($admin)->postJson("/api/v1/admin/franchises/{$perCard->id}/payments", ['amount' => 600])->assertCreated()->json('data.payment.id');
+        $this->as($admin)->postJson("/api/v1/admin/franchises/{$perCard->id}/payments", ['amount' => 0])->assertUnprocessable();
+
+        $rows = collect($this->as($admin)->getJson('/api/v1/admin/franchises')->assertOk()->json('data'))->keyBy('id');
+        $this->assertEquals([50000, 20000, 30000], [$rows[$feeId]['billing']['billed'], $rows[$feeId]['billing']['received'], $rows[$feeId]['billing']['due']]);
+        $this->assertEquals(0, $rows[$perCard->id]['billing']['due']);
+
+        // A payment recorded by mistake can be removed; another franchise's payment id is not found.
+        $this->as($admin)->deleteJson("/api/v1/admin/franchises/{$feeId}/payments/{$pid}")->assertNotFound();
+        $this->as($admin)->deleteJson("/api/v1/admin/franchises/{$perCard->id}/payments/{$pid}")->assertOk()->assertJsonPath('data.summary.due', 600);
+
+        // Franchise owners cannot use these admin endpoints.
+        $this->as($perCard)->getJson("/api/v1/admin/franchises/{$perCard->id}/payments")->assertForbidden();
+    }
 }

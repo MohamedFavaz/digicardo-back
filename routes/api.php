@@ -324,6 +324,10 @@ Route::prefix('v1')->group(function () {
                 Route::delete('/{id}', [$c, 'destroy'])->name('api.v1.admin.franchises.destroy');
                 Route::get('/{id}/plans', [$c, 'plans'])->name('api.v1.admin.franchises.plans');
                 Route::put('/{id}/plans', [$c, 'updatePlans'])->name('api.v1.admin.franchises.plans.update');
+                // Money the franchise paid the admin (fee / per-card charges).
+                Route::get('/{id}/payments', [$c, 'payments'])->name('api.v1.admin.franchises.payments.index');
+                Route::post('/{id}/payments', [$c, 'recordPayment'])->name('api.v1.admin.franchises.payments.store');
+                Route::delete('/{id}/payments/{paymentId}', [$c, 'deletePayment'])->name('api.v1.admin.franchises.payments.destroy');
             });
 
             // ── Admin Agent Management ─────────────────────────────────────────────

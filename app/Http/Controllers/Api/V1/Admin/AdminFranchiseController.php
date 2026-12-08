@@ -116,4 +116,35 @@ class AdminFranchiseController extends Controller
 
         return response()->json(['success' => true, 'data' => $plans->adminView($franchise), 'message' => 'Franchise plans saved.']);
     }
+
+    /** Billed / received / due, and the payments the admin recorded. */
+    public function payments(string $id, \App\Services\FranchiseBillingService $billing): JsonResponse
+    {
+        $franchise = $this->franchises->findFranchise($id);
+
+        return response()->json(['success' => true, 'data' => ['summary' => $billing->summary($franchise), 'payments' => $billing->payments($franchise)]]);
+    }
+
+    public function recordPayment(Request $request, string $id, \App\Services\FranchiseBillingService $billing): JsonResponse
+    {
+        $franchise = $this->franchises->findFranchise($id);
+        $data = $request->validate([
+            'amount' => 'required|numeric|min:1|max:100000000',
+            'method' => 'nullable|string|max:40',
+            'reference' => 'nullable|string|max:120',
+            'note' => 'nullable|string|max:500',
+            'paid_on' => 'nullable|date|before_or_equal:today',
+        ]);
+        $payment = $billing->record($franchise, $request->user(), $data);
+
+        return response()->json(['success' => true, 'data' => ['payment' => $payment, 'summary' => $billing->summary($franchise)], 'message' => 'Payment recorded.'], Response::HTTP_CREATED);
+    }
+
+    public function deletePayment(string $id, string $paymentId, \App\Services\FranchiseBillingService $billing): JsonResponse
+    {
+        $franchise = $this->franchises->findFranchise($id);
+        $billing->delete($franchise, $paymentId);
+
+        return response()->json(['success' => true, 'data' => ['summary' => $billing->summary($franchise)], 'message' => 'Payment removed.']);
+    }
 }

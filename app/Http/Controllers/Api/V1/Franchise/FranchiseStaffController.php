@@ -128,7 +128,7 @@ class FranchiseStaffController extends Controller
             'handed_on' => 'nullable|date|before_or_equal:today',
             'staff_id' => $isOwner ? 'required|string|size:26' : 'prohibited',
         ]);
-        $staff = $isOwner ? $this->franchises->findStaff($owner, $data['staff_id']) : $request->user();
+        $staff = $isOwner ? $this->franchises->findStaff($owner, $data['staff_id'], true) : $request->user();
         $handover = $cash->record($owner, $request->user(), $staff, $data);
 
         return response()->json(['success' => true, 'data' => $handover, 'message' => $isOwner ? 'Money received recorded.' : 'Sent to your franchise owner to confirm.'], Response::HTTP_CREATED);
@@ -170,7 +170,7 @@ class FranchiseStaffController extends Controller
 
     public function recordPayment(Request $request, string $id): JsonResponse
     {
-        $staff = $this->franchises->findStaff($this->owner($request), $id);
+        $staff = $this->franchises->findStaff($this->owner($request), $id, true);
         $validated = $request->validate([
             'amount' => 'required|numeric|min:1|max:1000000',
             'method' => 'nullable|string|max:40',

@@ -39,6 +39,8 @@ class FranchiseService
             'franchiseStaffUsers as staff_count',
             'agentCards as cards_count',
         ]);
+        $billing = app(FranchiseBillingService::class)->summaries($page->getCollection());
+        $page->getCollection()->each(fn (User $f) => $f->setAttribute('billing', $billing[$f->id] ?? null));
 
         return $page;
     }
@@ -96,6 +98,7 @@ class FranchiseService
         return [
             'franchise' => $owner,
             'performance' => $this->agents->getAgentPerformance($owner),
+            'billing' => app(FranchiseBillingService::class)->summary($owner),
             'staff' => $this->staffSummaries($owner),
         ];
     }
@@ -111,6 +114,7 @@ class FranchiseService
             \App\Models\FranchisePlan::where('franchise_id', $owner->id)->delete();
             \App\Models\FranchiseCashHandover::where('franchise_id', $owner->id)->delete();
             \App\Models\FranchiseCardRenewal::where('franchise_id', $owner->id)->delete();
+            \App\Models\FranchisePayment::where('franchise_id', $owner->id)->delete();
             $this->agents->deleteAgent($owner);
         });
     }
@@ -309,9 +313,12 @@ class FranchiseService
 
     // ── Staff (owner only) ───────────────────────────────────────────────────
 
-    public function findStaff(User $owner, string $staffId): User
+    /** $withRemoved: also removed staff (to settle cash they still hold or commission they are owed). */
+    public function findStaff(User $owner, string $staffId, bool $withRemoved = false): User
     {
-        return User::where('role', UserRole::FranchiseStaff)->where('franchise_id', $owner->id)->findOrFail($staffId);
+        return User::where('role', UserRole::FranchiseStaff)->where('franchise_id', $owner->id)
+            ->when($withRemoved, fn ($q) => $q->withTrashed())
+            ->findOrFail($staffId);
     }
 
     /**
@@ -321,9 +328,11 @@ class FranchiseService
      */
     public function staffSummaries(User $owner): array
     {
-        $staff = User::where('role', UserRole::FranchiseStaff)
+        // Removed staff stay listed (marked removed) while they still hold franchise cash or are owed commission.
+        $staff = User::withTrashed()
+            ->where('role', UserRole::FranchiseStaff)
             ->where('franchise_id', $owner->id)
-            ->with('staffSettings')
+            ->with(['staffSettings' => fn ($q) => $q->withTrashed()])
             ->orderBy('name')
             ->get();
 
@@ -356,7 +365,9 @@ class FranchiseService
             return [
                 'id' => $s->id,
                 'name' => $s->name,
-                'email' => $s->email,
+                'removed' => $s->trashed(),
+                // A removed login's email carries a "deleted_<time>_" prefix; show the real one.
+                'email' => preg_replace('/^deleted_\d+_/', '', (string) $s->email),
                 'mobile' => $s->mobile,
                 'status' => $s->status instanceof UserStatus ? $s->status->value : $s->status,
                 'commission_type' => $s->staffSettings?->commission_type ?? 'fixed',
@@ -377,7 +388,7 @@ class FranchiseService
                 'last_card_at' => ! empty($stats->last_card_at) ? \Illuminate\Support\Carbon::parse($stats->last_card_at, config('app.timezone'))->toIso8601String() : null,
                 'created_at' => $s->created_at,
             ];
-        })->values()->all();
+        })->filter(fn (array $row) => ! $row['removed'] || abs($row['cash_due']) > 0.009)->values()->all();
     }
 
     public function createStaff(User $owner, array $data): User
