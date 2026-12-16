@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\AgentPricingModel;
+use App\Enums\SessionRevocationReason;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Models\AgentCard;
@@ -113,11 +114,21 @@ class AgentService
             if (isset($data['status'])) {
                 $userFields['status'] = UserStatus::from($data['status']);
             }
+            if (isset($userFields['email'])) {
+                $userFields['email'] = strtolower(trim((string) $userFields['email']));
+            }
+            // The edit form always sends the email, so only a different address counts as a change.
+            $credentialsChanged = (isset($userFields['email']) && $userFields['email'] !== strtolower((string) $agent->email))
+                || !empty($data['password']);
             if (!empty($data['password'])) {
                 $userFields['password'] = Hash::make($data['password']);
             }
             if (!empty($userFields)) {
                 $agent->update($userFields);
+            }
+            // New login details: end every existing login so only the new ones work.
+            if ($credentialsChanged) {
+                app(AccountSessionService::class)->signOutEverywhere($agent, SessionRevocationReason::AdminAction->value);
             }
 
             // Update quota if provided
@@ -127,6 +138,11 @@ class AgentService
                     $quota = new AgentQuota(['agent_id' => $agent->id]);
                 }
                 if (isset($data['card_limit'])) {
+                    if ((int) $data['card_limit'] < (int) $quota->cards_used) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            'card_limit' => ["The card limit can't be lower than the {$quota->cards_used} cards already made."],
+                        ]);
+                    }
                     $quota->card_limit = $data['card_limit'];
                 }
                 if (isset($data['restore_on_delete'])) {

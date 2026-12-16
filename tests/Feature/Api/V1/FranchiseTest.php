@@ -640,7 +640,7 @@ class FranchiseTest extends TestCase
         $this->assertEquals(200, $cfg->card_price);
     }
 
-    public function test_franchise_fee_is_admin_income_and_franchises_never_earn_agent_commission(): void
+    public function test_franchise_fee_is_admin_income_once_paid_and_franchises_never_earn_agent_commission(): void
     {
         $admin = User::factory()->create(['role' => UserRole::Admin, 'status' => UserStatus::Active]);
         // No agent_commission sent: a franchise must not get the agents' ₹200 default.
@@ -651,13 +651,21 @@ class FranchiseTest extends TestCase
         $owner = User::findOrFail($id);
         $this->assertEquals(0, $owner->commissionConfig->agent_commission);
 
-        // The fee shows in the admin's Accounts as one sale, and follows later changes.
-        $fee = fn () => \App\Models\AdminSale::where('user_id', $owner->id)->where('plan_label', 'Franchise fee');
-        $this->assertEquals(50000, $fee()->value('amount'));
+        // The fee is BILLED once (one purchase row that follows later changes) but is not admin
+        // revenue until the franchise pays it.
+        $fee = fn () => \App\Models\FranchisePackagePurchase::where('franchise_id', $owner->id)->where('is_fee', true);
+        $revenue = fn () => \App\Models\AdminSale::where('user_id', $owner->id);
+        $this->assertEquals(50000, $fee()->value('price'));
+        $this->assertSame(0, $revenue()->count());
         $this->as($admin)->putJson("/api/v1/admin/franchises/{$owner->id}", ['franchise_fee' => 60000, 'agent_commission' => 999])->assertOk();
         $this->assertSame(1, $fee()->count());
-        $this->assertEquals(60000, $fee()->value('amount'));
+        $this->assertEquals(60000, $fee()->value('price'));
         $this->assertEquals(0, $owner->fresh()->commissionConfig->agent_commission);
+        $this->assertEquals(60000, $this->as($admin)->getJson("/api/v1/admin/franchises/{$owner->id}/payments")->json('data.summary.due'));
+
+        // Paying it makes it admin income (Accounts and analytics), once.
+        $this->as($admin)->postJson("/api/v1/admin/franchises/{$owner->id}/payments", ['amount' => 60000])->assertCreated();
+        $this->assertEquals(60000, $revenue()->sum('amount'));
         $this->assertEquals(60000, $this->as($admin)->getJson('/api/v1/admin/analytics/platform')->assertOk()->json('data.money_monthly.11.franchises'));
 
         // A franchise card adds nothing to the agents' commission or "pending payments".
@@ -671,9 +679,10 @@ class FranchiseTest extends TestCase
         $fin = $this->as($admin)->getJson('/api/v1/admin/agent-finance/dashboard')->assertOk()->json('data');
         $this->assertEquals([1, 500, 200, 200], [$fin['total_cards_sold'], $fin['total_revenue'], $fin['total_commission'], $fin['pending_payments']]);
 
-        // Switching to per card removes the fee sale.
+        // Switching to per card removes the fee bill; money already received stays admin revenue.
         $this->as($admin)->putJson("/api/v1/admin/franchises/{$owner->id}", ['franchise_fee' => null, 'card_price' => 200])->assertOk();
         $this->assertSame(0, $fee()->count());
+        $this->assertEquals(60000, $revenue()->sum('amount'));
     }
 
     public function test_renewal_money_goes_to_the_franchise_and_staff_hand_it_over_in_full(): void

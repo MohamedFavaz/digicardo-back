@@ -13,7 +13,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * The agent's own landing page (content, address, publish, images) and the leads it collects.
- * The domain is read-only here — only admins set it.
+ * Agents: the domain is read-only here (admins set it). Franchise owners connect their own
+ * domain (set, check DNS — goes live when it points at us —, remove).
  */
 class AgentSiteController extends Controller
 {
@@ -34,6 +35,52 @@ class AgentSiteController extends Controller
         return $user;
     }
 
+    /** Franchise owners only (not agents, not staff, not impersonation sessions). */
+    private function franchiseOwner(Request $request): ?User
+    {
+        $user = $this->agent($request);
+        $role = $user?->role instanceof \App\Enums\UserRole ? $user->role->value : (string) $user?->role;
+
+        return $role === 'franchise' ? $user : null;
+    }
+
+    /** PUT /franchise/site/domain — save the domain (pending until DNS is checked). */
+    public function setDomain(Request $request): JsonResponse
+    {
+        $owner = $this->franchiseOwner($request);
+        if (! $owner) {
+            return $this->forbidden();
+        }
+        $validated = $request->validate(['domain' => 'required|string|max:253']);
+        $site = $this->sites->setDomain($this->sites->forAgent($owner), $validated['domain']);
+
+        return $this->successResponse(['site' => $this->sites->presentForOwner($site), 'dns' => $this->sites->dnsInstructions()]);
+    }
+
+    /** POST /franchise/site/domain/check — check DNS; the domain goes live when it points at us. */
+    public function checkDomain(Request $request): JsonResponse
+    {
+        $owner = $this->franchiseOwner($request);
+        if (! $owner) {
+            return $this->forbidden();
+        }
+        $site = $this->sites->checkDomain($this->sites->forAgent($owner));
+
+        return $this->successResponse(['site' => $this->sites->presentForOwner($site), 'dns' => $this->sites->dnsInstructions()]);
+    }
+
+    /** DELETE /franchise/site/domain */
+    public function removeDomain(Request $request): JsonResponse
+    {
+        $owner = $this->franchiseOwner($request);
+        if (! $owner) {
+            return $this->forbidden();
+        }
+        $site = $this->sites->removeDomain($this->sites->forAgent($owner));
+
+        return $this->successResponse(['site' => $this->sites->presentForOwner($site), 'dns' => $this->sites->dnsInstructions()]);
+    }
+
     private function forbidden(): JsonResponse
     {
         return $this->errorResponse('AGENT_ONLY', 'Only agents and franchise owners can manage a landing page.', null, Response::HTTP_FORBIDDEN);
@@ -50,6 +97,8 @@ class AgentSiteController extends Controller
 
         return $this->successResponse([
             'site' => $this->sites->presentForOwner($site),
+            // Where a franchise owner points their own domain (agents' domains are set by admins).
+            'dns' => $this->sites->dnsInstructions(),
             'customers' => $this->sites->customerProfiles($agent->id)->map(fn ($p) => $this->sites->cardSummary($p, $domain))->values(),
             'unread_leads' => AgentLead::where('agent_id', $agent->id)->whereNull('read_at')->count(),
         ]);

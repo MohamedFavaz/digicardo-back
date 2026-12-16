@@ -100,14 +100,15 @@ class AgentSiteService
         $normalized['showcase']['profile_ids'] = array_values(array_intersect($normalized['showcase']['profile_ids'], $owned));
 
         $oldSlug = $site->slug;
-        $oldBrand = $site->content['brand']['name'] ?? null;
+        $oldBrand = [$site->content['brand']['name'] ?? null, $site->content['brand']['logo_url'] ?? null];
         $site->content = $normalized;
         if ($slug !== null && $slug !== $site->slug) {
             $site->slug = $this->validateSlug($slug, $site);
         }
         $site->save();
-        // Cards show "Card by {brand}" linking to this page: rebuild them only when that changes.
-        $brandChanged = $oldBrand !== ($normalized['brand']['name'] ?? null) || $oldSlug !== $site->slug;
+        // Cards show "Made with / Card by {brand}" (name + logo) linking to this page: rebuild them only when that changes.
+        $newBrand = [$normalized['brand']['name'] ?? null, ($normalized['brand']['logo_url'] ?? '') ?: null];
+        $brandChanged = [$oldBrand[0], ($oldBrand[1] ?? '') ?: null] !== $newBrand || $oldSlug !== $site->slug;
         $this->forgetCaches($site, null, $brandChanged, $oldSlug);
 
         return $site->fresh();
@@ -217,13 +218,23 @@ class AgentSiteService
             return null;
         }
 
-        return Cache::remember("agent-brand:{$owner->agent_id}", 300, function () use ($owner) {
+        return Cache::remember("agent-brand-v2:{$owner->agent_id}", 300, function () use ($owner) {
             $site = AgentSite::where('agent_id', $owner->agent_id)->first();
             if (! $site || ! $site->isLandingLive()) {
                 return null;
             }
 
-            return ['name' => $site->content['brand']['name'] ?? 'Partner', 'url' => $this->landingUrl($site)];
+            $content = AgentSiteContent::normalize($site->content, $site->agent, $this->imageAllowed($site->agent_id));
+            $role = $site->agent?->role instanceof UserRole ? $site->agent->role->value : (string) $site->agent?->role;
+
+            return [
+                // The business name from the landing page (defaults to the owner's name).
+                'name' => $content['brand']['name'] ?? 'Partner',
+                'url' => $this->landingUrl($site),
+                'logo_url' => ($content['brand']['logo_url'] ?? '') ?: null,
+                // Franchise cards read "Made with {name}", agent cards "Card by {name}".
+                'kind' => $role === 'franchise' ? 'franchise' : 'agent',
+            ];
         }) ?: null;
     }
 
@@ -384,7 +395,7 @@ class AgentSiteService
     private function forgetCaches(AgentSite $site, ?string $oldDomain = null, bool $refreshCards = false, ?string $oldSlug = null): void
     {
         Cache::forget("agent-domain:{$site->agent_id}");
-        Cache::forget("agent-brand:{$site->agent_id}");
+        Cache::forget("agent-brand-v2:{$site->agent_id}");
         foreach (array_filter([$site->domain, $oldDomain]) as $d) {
             Cache::forget("agent-host:{$d}");
         }

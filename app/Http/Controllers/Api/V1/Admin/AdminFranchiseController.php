@@ -47,15 +47,33 @@ class AdminFranchiseController extends Controller
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->whereNull('deleted_at')],
             'mobile' => 'nullable|string|min:10|max:20',
             'password' => 'required|string|min:8',
-            'card_limit' => 'required|integer|min:1|max:100000',
+            // With a package the credits come from the package, so no limit needs to be typed.
+            'card_limit' => 'required_without:franchise_package_id|nullable|integer|min:0|max:100000',
             'card_price' => 'nullable|numeric|min:0',
             // One-time franchise fee: when given, the franchise is not charged per card.
             'franchise_fee' => 'nullable|numeric|min:0|max:100000000',
             'agent_commission' => 'nullable|numeric|min:0',
             'restore_on_delete' => 'nullable|boolean',
+            // Sell a package straight away: bills it and adds its credits (payment recorded separately).
+            'franchise_package_id' => 'nullable|string|size:26|exists:franchise_packages,id',
         ]);
+        $validated['card_limit'] = (int) ($validated['card_limit'] ?? 0);
+        if (empty($validated['franchise_package_id']) && $validated['card_limit'] < 1) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['card_limit' => ['Give at least 1 card credit, or choose a package.']]);
+        }
 
-        $franchise = $this->franchises->createFranchise($validated);
+        $franchise = \Illuminate\Support\Facades\DB::transaction(function () use ($validated, $request) {
+            $franchise = $this->franchises->createFranchise($validated);
+            if (! empty($validated['franchise_package_id'])) {
+                app(\App\Services\FranchisePackageService::class)->sell(
+                    $request->user(),
+                    $franchise,
+                    \App\Models\FranchisePackage::findOrFail($validated['franchise_package_id'])
+                );
+            }
+
+            return $franchise->fresh(['agentQuota', 'commissionConfig']);
+        });
 
         return response()->json(['success' => true, 'data' => $franchise, 'message' => 'Franchise created.'], Response::HTTP_CREATED);
     }
@@ -140,10 +158,10 @@ class AdminFranchiseController extends Controller
         return response()->json(['success' => true, 'data' => ['payment' => $payment, 'summary' => $billing->summary($franchise)], 'message' => 'Payment recorded.'], Response::HTTP_CREATED);
     }
 
-    public function deletePayment(string $id, string $paymentId, \App\Services\FranchiseBillingService $billing): JsonResponse
+    public function deletePayment(Request $request, string $id, string $paymentId, \App\Services\FranchiseBillingService $billing): JsonResponse
     {
         $franchise = $this->franchises->findFranchise($id);
-        $billing->delete($franchise, $paymentId);
+        $billing->delete($franchise, $paymentId, $request->user());
 
         return response()->json(['success' => true, 'data' => ['summary' => $billing->summary($franchise)], 'message' => 'Payment removed.']);
     }

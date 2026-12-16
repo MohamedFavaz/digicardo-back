@@ -13,7 +13,7 @@ class AdminSale extends Model
 
     protected $fillable = [
         'id', 'user_id', 'validity_plan_id', 'plan_label',
-        'amount', 'currency_symbol', 'sale_date',
+        'amount', 'currency_symbol', 'sale_date', 'franchise_payment_id',
     ];
 
     protected $casts = [

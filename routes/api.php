@@ -127,6 +127,7 @@ Route::prefix('v1')->group(function () {
         // Profile Appearance (Template & Theme) Endpoints
         // Card editor (ADR-018): one load call + per-part content saves
         Route::get('/profile/editor', [\App\Http\Controllers\Api\V1\ProfileEditorController::class, 'show'])->name('api.v1.profile.editor.show');
+        Route::patch('/profile/branding', [\App\Http\Controllers\Api\V1\ProfileEditorController::class, 'branding'])->name('api.v1.profile.branding.update');
         Route::patch('/profile/content', [\App\Http\Controllers\Api\V1\ProfileContentController::class, 'update'])->name('api.v1.profile.content.update');
 
         Route::get('/profile/appearance', [ProfileController::class, 'getAppearance'])->name('api.v1.profile.appearance.get');
@@ -282,6 +283,9 @@ Route::prefix('v1')->group(function () {
             // ── Validity & Expiry Management ──────────────────────────────────────────
             Route::post('/users/{id}/convert', [\App\Http\Controllers\Api\V1\Admin\AdminUserController::class, 'convert'])->name('api.v1.admin.users.convert');
             Route::post('/users/{id}/renew', [\App\Http\Controllers\Api\V1\Admin\AdminUserController::class, 'renew'])->name('api.v1.admin.users.renew');
+            // Admin Direct Cards: correct the fee (keeps Accounts revenue in step) and the login details.
+            Route::patch('/users/{id}/fee', [\App\Http\Controllers\Api\V1\Admin\AdminUserController::class, 'updateFee'])->name('api.v1.admin.users.fee');
+            Route::patch('/users/{id}/credentials', [\App\Http\Controllers\Api\V1\Admin\AdminUserController::class, 'updateCredentials'])->name('api.v1.admin.users.credentials');
 
             // ── Validity Plans (Settings > Plan Prices) ───────────────────────────────
             Route::get('/validity-plans', [\App\Http\Controllers\Api\V1\Admin\AdminValidityPlanController::class, 'index'])->name('api.v1.admin.validity-plans.index');
@@ -315,6 +319,15 @@ Route::prefix('v1')->group(function () {
             });
 
             // ── Admin Franchise Management ─────────────────────────────────────────
+            // Franchise package catalogue ("₹25,000 for 200 card credits") and package figures.
+            Route::prefix('franchise-packages')->group(function () {
+                $pk = \App\Http\Controllers\Api\V1\Admin\AdminFranchisePackageController::class;
+                Route::get('/', [$pk, 'index'])->name('api.v1.admin.franchise-packages.index');
+                Route::post('/', [$pk, 'store'])->name('api.v1.admin.franchise-packages.store');
+                Route::get('/summary', [$pk, 'summary'])->name('api.v1.admin.franchise-packages.summary');
+                Route::put('/{id}', [$pk, 'update'])->name('api.v1.admin.franchise-packages.update');
+                Route::delete('/{id}', [$pk, 'destroy'])->name('api.v1.admin.franchise-packages.destroy');
+            });
             Route::prefix('franchises')->group(function () {
                 $c = \App\Http\Controllers\Api\V1\Admin\AdminFranchiseController::class;
                 Route::get('/', [$c, 'index'])->name('api.v1.admin.franchises.index');
@@ -328,6 +341,11 @@ Route::prefix('v1')->group(function () {
                 Route::get('/{id}/payments', [$c, 'payments'])->name('api.v1.admin.franchises.payments.index');
                 Route::post('/{id}/payments', [$c, 'recordPayment'])->name('api.v1.admin.franchises.payments.store');
                 Route::delete('/{id}/payments/{paymentId}', [$c, 'deletePayment'])->name('api.v1.admin.franchises.payments.destroy');
+                // Packages this franchise bought (bills it and adds card credits).
+                $pk = \App\Http\Controllers\Api\V1\Admin\AdminFranchisePackageController::class;
+                Route::get('/{id}/packages', [$pk, 'purchases'])->name('api.v1.admin.franchises.packages.index');
+                Route::post('/{id}/packages', [$pk, 'sell'])->name('api.v1.admin.franchises.packages.store');
+                Route::delete('/{id}/packages/{purchaseId}', [$pk, 'cancel'])->name('api.v1.admin.franchises.packages.destroy');
             });
 
             // ── Admin Agent Management ─────────────────────────────────────────────
@@ -507,6 +525,12 @@ Route::prefix('v1')->group(function () {
             Route::patch('/{id}/username', [$cards, 'username'])->name('api.v1.franchise.cards.username');
         });
 
+        // The franchise's own card plans and selling prices (owner manages; staff can list).
+        $cardPlans = \App\Http\Controllers\Api\V1\Franchise\FranchiseCardPlanController::class;
+        Route::get('/card-plans', [$cardPlans, 'index'])->name('api.v1.franchise.card-plans.index');
+        Route::post('/card-plans', [$cardPlans, 'store'])->middleware('franchise:owner')->name('api.v1.franchise.card-plans.store');
+        Route::put('/card-plans/{id}', [$cardPlans, 'update'])->middleware('franchise:owner')->name('api.v1.franchise.card-plans.update');
+
         Route::prefix('staff')->middleware('franchise:owner')->group(function () use ($staff) {
             Route::get('/', [$staff, 'index'])->name('api.v1.franchise.staff.index');
             Route::post('/', [$staff, 'store'])->name('api.v1.franchise.staff.store');
@@ -517,13 +541,15 @@ Route::prefix('v1')->group(function () {
         });
         Route::delete('/payments/{paymentId}', [$staff, 'deletePayment'])->middleware('franchise:owner')->name('api.v1.franchise.payments.destroy');
 
-        // Franchise landing page + domain (read-only; the admin sets it) + leads — owner only,
-        // same handlers as the agent's site.
+        // Franchise landing page + own domain + leads — owner only, same handlers as the agent's site.
         Route::middleware('franchise:owner')->group(function () {
             $site = \App\Http\Controllers\Api\V1\Agent\AgentSiteController::class;
             Route::get('/site', [$site, 'show'])->name('api.v1.franchise.site.show');
             Route::put('/site', [$site, 'update'])->name('api.v1.franchise.site.update');
             Route::post('/site/publish', [$site, 'publish'])->name('api.v1.franchise.site.publish');
+            Route::put('/site/domain', [$site, 'setDomain'])->middleware('throttle:10,1')->name('api.v1.franchise.site.domain');
+            Route::post('/site/domain/check', [$site, 'checkDomain'])->middleware('throttle:10,1')->name('api.v1.franchise.site.domain.check');
+            Route::delete('/site/domain', [$site, 'removeDomain'])->name('api.v1.franchise.site.domain.remove');
             Route::post('/site/images', [$site, 'uploadImage'])->middleware('throttle:30,1')->name('api.v1.franchise.site.images');
             Route::get('/leads', [$site, 'leads'])->name('api.v1.franchise.leads.index');
             Route::patch('/leads/{id}/read', [$site, 'markLeadRead'])->name('api.v1.franchise.leads.read');

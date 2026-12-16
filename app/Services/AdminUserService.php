@@ -23,6 +23,9 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 class AdminUserService
 {
+    /** Accounts label for an Admin Direct Card sold without a validity plan. */
+    public const CARD_SALE_LABEL = 'Card sale';
+
     public function __construct(
         protected AdminAuditService $auditService,
         protected ModerationActionService $moderationService,
@@ -356,6 +359,11 @@ class AdminUserService
                 }
             }
 
+            // Some cards are sold below or above the plan's list price.
+            if (isset($data['custom_price']) && $data['custom_price'] !== '') {
+                $pricePaid = round((float) $data['custom_price'], 2);
+            }
+
             // forceCreate: email_verified_at is not mass-assignable; admin-created accounts start verified.
             $user = User::forceCreate([
                 'name' => trim($data['name']),
@@ -390,13 +398,13 @@ class AdminUserService
             ]);
 
             // Record sale for revenue tracking
-            if ($validityPlan && $pricePaid > 0) {
+            if ($pricePaid !== null && $pricePaid > 0) {
                 AdminSale::create([
                     'user_id' => $user->id,
-                    'validity_plan_id' => $validityPlan->id,
-                    'plan_label' => $validityLabel,
+                    'validity_plan_id' => $validityPlan?->id,
+                    'plan_label' => $validityLabel ?? self::CARD_SALE_LABEL,
                     'amount' => $pricePaid,
-                    'currency_symbol' => $validityPlan->currency_symbol,
+                    'currency_symbol' => $validityPlan?->currency_symbol ?? '₹',
                     'sale_date' => now()->toDateString(),
                 ]);
             }
@@ -408,6 +416,8 @@ class AdminUserService
                 'role' => $role,
                 'validity_label' => $validityLabel,
                 'expires_at' => $expiresAt?->toDateString(),
+                'price_paid' => $pricePaid,
+                'plan_price' => $validityPlan ? (float) $validityPlan->price : null,
             ]);
 
             return [
@@ -481,6 +491,122 @@ class AdminUserService
         ]);
 
         return ['user' => $user->fresh(), 'expires_at' => $expiresAt->toIso8601String()];
+    }
+
+    /**
+     * An Admin Direct Card's customer: a plain user account that no agent or franchise owns.
+     *
+     * @throws ValidationException
+     */
+    private function findAdminDirectCustomer(string $userId): User
+    {
+        $user = User::findOrFail($userId);
+        $role = $user->role instanceof UserRole ? $user->role : UserRole::tryFrom((string) $user->role);
+        if ($role !== UserRole::User || $user->agent_id !== null) {
+            throw ValidationException::withMessages([
+                'user' => ['Only Admin Direct Cards can be changed here. This card belongs to an agent or franchise.'],
+            ]);
+        }
+
+        return $user;
+    }
+
+    /**
+     * Correct the fee paid for an Admin Direct Card.
+     *
+     * The fee lives in two places: users.plan_price_paid (the Fee column) and the card's latest
+     * admin_sales row (Accounts revenue). Both move together so revenue is never counted twice.
+     * Earlier payments (e.g. before a renewal) are separate sales and stay as they are.
+     *
+     * @return array{user: User, sale: ?AdminSale, old_amount: ?float}
+     */
+    public function updateFee(User $actor, string $userId, float $amount): array
+    {
+        $amount = round($amount, 2);
+
+        return DB::transaction(function () use ($actor, $userId, $amount) {
+            $user = $this->findAdminDirectCustomer($userId);
+            $user = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $oldAmount = $user->plan_price_paid !== null ? (float) $user->plan_price_paid : null;
+
+            $sale = AdminSale::where('user_id', $user->id)
+                ->orderByDesc('created_at')
+                ->orderByDesc('id')
+                ->lockForUpdate()
+                ->first();
+
+            if ($amount > 0) {
+                if ($sale) {
+                    $sale->update(['amount' => $amount]);
+                } else {
+                    $sale = AdminSale::create([
+                        'user_id' => $user->id,
+                        'validity_plan_id' => null,
+                        'plan_label' => $user->validity_label ?: self::CARD_SALE_LABEL,
+                        'amount' => $amount,
+                        'currency_symbol' => '₹',
+                        'sale_date' => ($user->created_at ?? now())->toDateString(),
+                    ]);
+                }
+            } elseif ($sale) {
+                // A fee of 0 means nothing was paid: that sale must not count as revenue.
+                $sale->delete();
+                $sale = null;
+            }
+
+            $user->forceFill(['plan_price_paid' => $amount])->save();
+
+            $this->auditService->log($actor, 'user.fee_updated', 'user', $user->id, [
+                'old_amount' => $oldAmount,
+                'new_amount' => $amount,
+                'sale_id' => $sale?->id,
+            ]);
+
+            return ['user' => $user->fresh(), 'sale' => $sale, 'old_amount' => $oldAmount];
+        });
+    }
+
+    /**
+     * Change an Admin Direct Card customer's login email and/or password. Any change signs the
+     * customer out everywhere, so the old credentials stop working at once.
+     *
+     * @param array{email?: ?string, password?: ?string} $data
+     */
+    public function updateCredentials(User $actor, string $userId, array $data): User
+    {
+        return DB::transaction(function () use ($actor, $userId, $data) {
+            $user = $this->findAdminDirectCustomer($userId);
+
+            $changes = [];
+            $oldEmail = $user->email;
+            if (! empty($data['email'])) {
+                $email = strtolower(trim($data['email']));
+                if ($email !== $user->email) {
+                    $changes['email'] = $email;
+                    // The admin sets this address, so it counts as verified like at creation.
+                    $changes['email_verified_at'] = now();
+                }
+            }
+            if (! empty($data['password'])) {
+                $changes['password'] = Hash::make($data['password']);
+            }
+
+            if ($changes === []) {
+                return $user;
+            }
+
+            $user->forceFill($changes)->save();
+            $this->sessionService->signOutEverywhere($user, SessionRevocationReason::AdminAction->value);
+
+            $this->auditService->log($actor, 'user.credentials_updated', 'user', $user->id, [
+                'email_changed' => isset($changes['email']),
+                'old_email' => isset($changes['email']) ? $oldEmail : null,
+                'new_email' => $changes['email'] ?? null,
+                'password_changed' => isset($changes['password']),
+            ]);
+
+            return $user->fresh();
+        });
     }
 
     /**

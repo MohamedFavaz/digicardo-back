@@ -55,34 +55,13 @@ class FranchiseService
         });
     }
 
-    public const FEE_SALE_LABEL = 'Franchise fee';
-
     /**
-     * The one-time franchise fee is admin income: it is kept as one sale in Accounts (admin_sales),
-     * updated when the admin changes the fee and removed when the franchise switches to per-card.
+     * The one-time franchise fee is billed once as an `is_fee` package purchase. It is not admin
+     * revenue until the franchise pays (see FranchiseBillingService::record).
      */
     public function syncFeeSale(User $owner): void
     {
-        $fee = $owner->commissionConfig()->value('franchise_fee');
-        $sale = \App\Models\AdminSale::where('user_id', $owner->id)->where('plan_label', self::FEE_SALE_LABEL)->first();
-        if ($fee === null || (float) $fee <= 0) {
-            $sale?->delete();
-
-            return;
-        }
-        if ($sale) {
-            $sale->update(['amount' => (float) $fee]);
-
-            return;
-        }
-        \App\Models\AdminSale::create([
-            'user_id' => $owner->id,
-            'validity_plan_id' => null,
-            'plan_label' => self::FEE_SALE_LABEL,
-            'amount' => (float) $fee,
-            'currency_symbol' => '₹',
-            'sale_date' => now()->toDateString(),
-        ]);
+        app(FranchisePackageService::class)->syncFee($owner);
     }
 
     public function findFranchise(string $id): User
@@ -115,6 +94,9 @@ class FranchiseService
             \App\Models\FranchiseCashHandover::where('franchise_id', $owner->id)->delete();
             \App\Models\FranchiseCardRenewal::where('franchise_id', $owner->id)->delete();
             \App\Models\FranchisePayment::where('franchise_id', $owner->id)->delete();
+            // Money already received stays in admin revenue (admin_sales); open bills and plans go.
+            \App\Models\FranchisePackagePurchase::where('franchise_id', $owner->id)->delete();
+            \App\Models\FranchiseCardPlan::where('franchise_id', $owner->id)->delete();
             $this->agents->deleteAgent($owner);
         });
     }
@@ -184,7 +166,12 @@ class FranchiseService
     {
         // Who took the order: a staff member is always credited themselves; the owner may credit
         // the order to one of their staff ("Order taken by"). Checked before any credit is used.
-        if (! empty($data['validity_plan_id'])) {
+        // A card is sold on the franchise's own plan (its price) or on an admin plan (expiry only).
+        $ownPlan = null;
+        if (! empty($data['franchise_plan_id'])) {
+            $ownPlan = app(FranchiseCardPlanService::class)->usablePlan($owner, (string) $data['franchise_plan_id']);
+            unset($data['validity_plan_id']);
+        } elseif (! empty($data['validity_plan_id'])) {
             app(FranchisePlanService::class)->allowedPlan($owner, (string) $data['validity_plan_id']);
         }
 
@@ -193,17 +180,32 @@ class FranchiseService
             $creditTo = $this->orderTaker($owner, (string) $data['taken_by_id']);
         }
 
-        return DB::transaction(function () use ($owner, $creditTo, $data) {
+        return DB::transaction(function () use ($owner, $creditTo, $data, $ownPlan) {
             $card = $this->cards->createCard($owner, $data);
 
-            $sale = isset($data['sale_amount']) && $data['sale_amount'] !== '' ? round((float) $data['sale_amount'], 2) : null;
+            // The franchise's own price is what the customer pays, unless an amount was sent. An
+            // amount sent empty (null) means "not paid yet" and stays empty.
+            $sale = array_key_exists('sale_amount', $data)
+                ? ($data['sale_amount'] === null || $data['sale_amount'] === '' ? null : round((float) $data['sale_amount'], 2))
+                : ($ownPlan ? round((float) $ownPlan->price, 2) : null);
             $commission = $this->commissionFor($owner, $creditTo, $sale);
 
             $card->forceFill([
                 'created_by_id' => $creditTo->id,
                 'sale_amount' => $sale,
                 'staff_commission' => $commission,
+                'franchise_card_plan_id' => $ownPlan?->id,
+                'plan_label' => $ownPlan?->name,
             ])->save();
+
+            if ($ownPlan) {
+                User::whereKey($card->customer_user_id)->first()?->forceFill([
+                    'expires_at' => now()->addMonths((int) $ownPlan->months),
+                    'validity_months' => (int) $ownPlan->months,
+                    'validity_label' => $ownPlan->name,
+                    'plan_price_paid' => $sale,
+                ])->save();
+            }
 
             return $card->fresh(['profile', 'customerUser:id,expires_at,validity_label', 'createdBy:id,name,role']);
         });
@@ -214,19 +216,23 @@ class FranchiseService
      * money is the franchise's in full: no staff commission and nothing to Tapwo. When a staff
      * member renews, the whole amount is added to the cash they hand over.
      */
-    public function renewCard(User $owner, User $actor, AgentCard $card, \App\Models\ValidityPlan $plan, ?float $amount = null): \Illuminate\Support\Carbon
+    public function renewCard(User $owner, User $actor, AgentCard $card, \App\Models\ValidityPlan|\App\Models\FranchiseCardPlan $plan, ?float $amount = null): \Illuminate\Support\Carbon
     {
         return DB::transaction(function () use ($owner, $actor, $card, $plan, $amount) {
             $customer = User::findOrFail($card->customer_user_id);
-            $expiresAt = app(CardExpiryService::class)->renew($customer, $plan);
+            $price = round($amount ?? (float) $plan->price, 2);
+            $expiry = app(CardExpiryService::class);
+            $expiresAt = $plan instanceof \App\Models\ValidityPlan
+                ? $expiry->renew($customer, $plan)
+                : $expiry->renewFor($customer, (int) $plan->months, $plan->name, $price);
 
             \App\Models\FranchiseCardRenewal::create([
                 'franchise_id' => $owner->id,
                 'agent_card_id' => $card->id,
                 'renewed_by_id' => $actor->id,
-                'validity_plan_id' => $plan->id,
+                'validity_plan_id' => $plan instanceof \App\Models\ValidityPlan ? $plan->id : null,
                 'plan_label' => $plan->name,
-                'amount' => round($amount ?? (float) $plan->price, 2),
+                'amount' => $price,
                 'renewed_on' => now()->toDateString(),
             ]);
 
@@ -536,7 +542,7 @@ class FranchiseService
     {
         $isOwner = self::isOwner($actor);
         $scope = fn () => $this->cardScope($owner, $actor);
-        $quota = $owner->agentQuota;
+        $quota = $owner->agentQuota()->first();
 
         $data = [
             'is_owner' => $isOwner,
@@ -568,14 +574,38 @@ class FranchiseService
             // Renewals are franchise money in full (no commission, nothing to Tapwo).
             $renewals = (float) \App\Models\FranchiseCardRenewal::where('franchise_id', $owner->id)->sum('amount');
             $renewalsMonth = (float) \App\Models\FranchiseCardRenewal::where('franchise_id', $owner->id)->where('renewed_on', '>=', now()->startOfMonth()->toDateString())->sum('amount');
+            // What the franchise owes Tapwo for packages (and the old one-time fee), and what it has paid.
+            $billing = app(FranchiseBillingService::class)->summary($owner);
+            $packageExpense = (float) $billing['fee'];
+            $gross = $collected + $renewals - $packageExpense - $digicardo;
             $data['earnings'] = [
+                // Franchise revenue: money from its own customers only.
                 'collected' => round($collected, 2),
                 'renewals' => round($renewals, 2),
-                'staff_commission' => round($commission, 2),
+                'card_sales' => round($collected + $renewals, 2),
+                'cards_sold' => $scope()->whereNotNull('sale_amount')->count(),
+                // Cards made without an amount recorded: the customer payment is still to be entered.
+                'cards_without_amount' => $scope()->whereNull('sale_amount')->count(),
+                // Franchise expenses: package purchases (never counted as sales) and per-card charges.
+                'package_expense' => round($packageExpense, 2),
                 'digicardo_cost' => round($digicardo, 2),
-                'net' => round($collected + $renewals - $commission - $digicardo, 2),
+                'paid_to_admin' => round((float) $billing['received'], 2),
+                'due_to_admin' => round(max(0, (float) $billing['due']), 2),
+                'gross_profit' => round($gross, 2),
+                'staff_commission' => round($commission, 2),
+                'net' => round($gross - $commission, 2),
                 'this_month_collected' => round((float) $scope()->where('created_at', '>=', now()->startOfMonth())->sum('sale_amount') + $renewalsMonth, 2),
             ];
+            // Typical price of one card: the average it has sold at, else the average of its active
+            // plans. Used to show what the remaining credits can earn ("motivation", not a figure owed).
+            $sold = $data['earnings']['cards_sold'];
+            $typical = $sold > 0
+                ? $collected / $sold
+                : (float) \App\Models\FranchiseCardPlan::where('franchise_id', $owner->id)->where('is_active', true)->avg('price');
+            $data['earnings']['typical_card_price'] = round($typical, 2);
+            $data['earnings']['credits_potential'] = round($typical * (int) ($quota?->remainingCredits() ?? 0), 2);
+            $data['packages'] = app(FranchisePackageService::class)->purchases($owner)
+                ->map(fn ($p) => $p->only(['id', 'name', 'price', 'card_credits', 'is_fee', 'purchased_on']))->values();
         } else {
             $earned = (float) $scope()->sum('staff_commission');
             $paid = (float) FranchiseStaffPayment::where('franchise_id', $owner->id)->where('staff_id', $actor->id)->sum('amount');

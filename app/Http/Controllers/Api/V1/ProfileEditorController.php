@@ -8,6 +8,7 @@ use App\Http\Resources\Api\V1\ProfileResource;
 use App\Services\ProfileContentService;
 use App\Services\ProfileService;
 use App\Services\TemplateManifestService;
+use App\Support\BrandingControl;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -38,6 +39,29 @@ class ProfileEditorController extends Controller
             'blocks' => ProfileBlockResource::collection($profile->blocks()->get()),
             'templates' => array_values($this->manifests->all()),
             'version' => (int) $profile->version,
+            // "Made with Tapwo" set by an admin or franchise owner; they get the switch while signed in here.
+            'branding' => [
+                'hide' => (bool) $profile->hide_branding,
+                'can_manage' => BrandingControl::canManage($request),
+                // Agent / franchise brand shown instead of "Made with Tapwo" (null for direct customers).
+                'partner' => app(\App\Services\AgentSiteService::class)->brandForUser($request->user()),
+            ],
         ]);
+    }
+
+    /** PATCH /profile/branding — admin or franchise owner only, while signed in to this card. */
+    public function branding(Request $request): JsonResponse
+    {
+        if (! BrandingControl::canManage($request)) {
+            return $this->errorResponse('FORBIDDEN', 'Only an administrator or the franchise owner can change this.', null, 403);
+        }
+        $validated = $request->validate(['hide' => 'required|boolean']);
+
+        $profile = $this->profileService->getForUser($request->user());
+        $profile->forceFill(['hide_branding' => (bool) $validated['hide']])->save();
+        // The public card is cached: rebuild it so the footer changes now.
+        app(\App\Services\PublicProfileCacheService::class)->invalidateProfile($profile);
+
+        return $this->successResponse(['hide' => (bool) $profile->hide_branding]);
     }
 }

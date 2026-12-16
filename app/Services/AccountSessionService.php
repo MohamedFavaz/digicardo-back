@@ -262,6 +262,19 @@ class AccountSessionService
     }
 
     /**
+     * Sign a user out on every device: API tokens, browser sessions and "remember me" cookies.
+     * Used when an admin changes someone's login email or password, so the old login stops
+     * working at once and they must sign in again with the new details.
+     */
+    public function signOutEverywhere(User $user, string $reason = 'admin_action'): void
+    {
+        $user->tokens()->delete();
+        $this->revokeAllSessions($user, $reason);
+        // A "remember me" cookie would otherwise log them straight back in.
+        $user->forceFill(['remember_token' => \Illuminate\Support\Str::random(60)])->saveQuietly();
+    }
+
+    /**
      * Check if a session identifier is marked revoked.
      */
     public function isSessionRevoked(string $sessionId): bool

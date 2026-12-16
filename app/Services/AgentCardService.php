@@ -9,6 +9,7 @@ use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Models\AccountSecurityEvent;
 use App\Models\AgentCard;
+use App\Models\AgentQuota;
 use App\Models\AgentCommissionConfig;
 use App\Models\AgentTransaction;
 use App\Models\Profile;
@@ -123,6 +124,13 @@ class AgentCardService
         }
 
         return DB::transaction(function () use ($agent, $data, $quota, $plan) {
+            // 0. Take one credit atomically: the conditional UPDATE only succeeds while a credit is
+            //    left, so two cards made at the same moment can never go past the limit.
+            $taken = AgentQuota::whereKey($quota->id)->whereColumn('cards_used', '<', 'card_limit')->increment('cards_used');
+            if ($taken === 0) {
+                throw new \RuntimeException('Card creation limit reached. You have used all '.$quota->card_limit.' card credits. Contact admin for additional credits.');
+            }
+
             // 1. Create customer user account
             $customerUser = User::create([
                 'name' => $data['customer_name'],
@@ -190,9 +198,7 @@ class AgentCardService
                 'notes' => $data['notes'] ?? null,
             ]);
 
-            // 5. Increment quota usage (atomically)
-            $quota->lockForUpdate();
-            $quota->increment('cards_used');
+            // 5. Quota usage was taken at the start (step 0).
 
             // 6. Record financial transaction
             AgentTransaction::create([

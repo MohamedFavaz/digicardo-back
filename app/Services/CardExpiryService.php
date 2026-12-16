@@ -71,14 +71,20 @@ class CardExpiryService
      */
     public function renew(User $customer, \App\Models\ValidityPlan $plan): Carbon
     {
+        return $this->renewFor($customer, (int) $plan->months, $plan->name, (float) $plan->price);
+    }
+
+    /** Same as renew() for a plan that is not an admin validity plan (a franchise's own plan). */
+    public function renewFor(User $customer, int $months, string $label, float $price): Carbon
+    {
         $base = $customer->expires_at && $customer->expires_at->isFuture() ? $customer->expires_at : now();
-        $expiresAt = Carbon::parse($base)->addMonths($plan->months);
+        $expiresAt = Carbon::parse($base)->addMonths($months);
 
         $customer->forceFill([
             'expires_at' => $expiresAt,
-            'validity_months' => $plan->months,
-            'validity_label' => $plan->name,
-            'plan_price_paid' => (float) $plan->price,
+            'validity_months' => $months,
+            'validity_label' => $label,
+            'plan_price_paid' => $price,
             'status' => 'active',
         ])->save();
 

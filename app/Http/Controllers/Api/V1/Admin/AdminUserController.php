@@ -113,6 +113,11 @@ class AdminUserController extends Controller
 
         $user = $result['user'];
 
+        // "Made with Tapwo" chosen on the create form.
+        if ($request->has('show_branding') && $user->profile) {
+            $user->profile->forceFill(['hide_branding' => ! $request->boolean('show_branding')])->save();
+        }
+
         return $this->successResponse(
             [
                 'user' => [
@@ -155,6 +160,48 @@ class AdminUserController extends Controller
             'user_id'    => $result['user']->id,
             'expires_at' => $result['expires_at'],
         ], ['message' => 'User validity renewed successfully.']);
+    }
+
+    /**
+     * Correct the fee paid for an Admin Direct Card. Accounts revenue follows (same sale row).
+     */
+    public function updateFee(Request $request, string $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'amount' => 'required|numeric|min:0|max:100000000',
+        ]);
+
+        $result = $this->adminUserService->updateFee($request->user(), $id, (float) $validated['amount']);
+
+        return $this->successResponse([
+            'user_id' => $result['user']->id,
+            'plan_price_paid' => (float) $result['user']->plan_price_paid,
+            'old_amount' => $result['old_amount'],
+        ], ['message' => 'Fee updated.']);
+    }
+
+    /**
+     * Change an Admin Direct Card customer's login email and/or password. Signs them out everywhere.
+     */
+    public function updateCredentials(Request $request, string $id): JsonResponse
+    {
+        if ($request->has('email')) {
+            $request->merge(['email' => strtolower(trim((string) $request->input('email')))]);
+        }
+        $validated = $request->validate([
+            'email' => ['nullable', 'email', 'max:255', \Illuminate\Validation\Rule::unique('users', 'email')->ignore($id)->whereNull('deleted_at')],
+            'password' => 'nullable|string|min:8|max:100',
+        ]);
+        if (empty($validated['email']) && empty($validated['password'])) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['email' => ['Enter a new email or a new password.']]);
+        }
+
+        $user = $this->adminUserService->updateCredentials($request->user(), $id, $validated);
+
+        return $this->successResponse(
+            ['user_id' => $user->id, 'email' => $user->email],
+            ['message' => 'Login details updated. The customer has been signed out everywhere.']
+        );
     }
 
     /**

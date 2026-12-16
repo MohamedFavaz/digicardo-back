@@ -26,7 +26,9 @@ class PublicProfileResource extends JsonResource
         }
 
         $userWantsHide = isset($this->theme_tokens['hide_branding']) && (bool) $this->theme_tokens['hide_branding'];
-        $showBranding = !($canRemoveBranding && $userWantsHide);
+        // Hidden by an admin / franchise owner (any plan), or by the owner on a plan that allows it.
+        $hiddenByStaff = (bool) $this->hide_branding;
+        $showBranding = !($hiddenByStaff || ($canRemoveBranding && $userWantsHide));
 
         return [
             'id' => $this->id,
